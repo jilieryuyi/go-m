@@ -5870,3 +5870,21 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
   go test ./runtime -run '^(TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandListColumnAccountsForDynamicOuterFieldWidth|TestComposedExpandOperatorsReleaseWorkingSetsAndRetry|TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows|TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure)$' -count=1 -v -timeout=120s
   ```
 - After ownership is proven and focused assertions are corrected or implementation is fixed, run `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`. Every code-modification round must report the next complete test command and label it planned or executed.
+
+
+## 2026-12-31 — latest debug.log review: no Expand ownership trace or test recovery
+
+- Re-fetched `main` at `6ed2264c2f34fbd88605fe13817d20f2f8a0e6ee`. Recursive Git Tree: 5,311 entries, `truncated=false`; the only root `debug*.log` is `debug.log`, blob `6279a6fa1ad94c3faff5320c885c56213aeb8122` (52,440 bytes by Git metadata; fetched text 52,312 characters). Latest commit `debug test` changes only this log.
+- Log commands: `go vet ./...` PASS (exit 0); `go build ./...` PASS (exit 0); `go test ./... -timeout=300s` FAIL (exit 1; Runtime 179.350s); five-test Expand focused command FAIL (exit 1; 0.067s).
+- Compared with previous log blob `41261933d6a6236f289b0df654eb5486e9a9f724`: 79 unique Runtime failing test names and 84 FAIL lines remain unchanged (zero new, zero recovered). The five Expand residuals remain 128 / 128 / 320 / 128 / 128 bytes. The full Runtime duration changed from 174.059s to 179.350s; elapsed-time variation is not a correctness improvement.
+- The five Expand tests still emit only aggregate context-byte assertions; there are no per-Expand validator reservation identities, owner contexts, token lifecycle events, or working-set token traces. Reservation events in this log are from Join/Filter/Project/Distinct retry tests and must not be treated as proof of Expand token ownership. The schema-index hypothesis remains plausible but unproven; do not change production release logic or weaken the five assertions yet.
+- Other new/expanded diagnostic output in Join/Distinct tests remains a separate investigation. In particular, traces showing a left validator index reservation retained by an earlier context during a Join/Distinct handoff do not establish the owner of the Expand residuals.
+- Log again contains `git checkout .` / “Updated 0 paths” and a pull of the previous documentation commits, but no final `git status`; the user's local worktree cleanliness remains unknown. This assistant performed remote GitHub inspection and documentation review only. No complete local checkout, assistant-run Go commands, production/test source edits, or local race/coverage/fuzz/benchmark results are claimed.
+- Next step: add Expand-specific diagnostics at each of the five exact assertion boundaries, recording each validator layer, index token identity/bytes/context, `columnIndexes`, pending/published row tokens, and each Expand working-set token. Include before/after Close observations and preserve retry behavior. For the dynamic-width rejection case, trace the failure and retry boundary separately. Only after identifying the exact owner should the implementation or assertions change.
+- **Next test command (planned, not executed by assistant; run after adding those diagnostics):**
+  ```powershell
+  cd D:\\github\\go-m
+  git pull
+  go test ./runtime -run '^(TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandListColumnAccountsForDynamicOuterFieldWidth|TestComposedExpandOperatorsReleaseWorkingSetsAndRetry|TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows|TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure)$' -count=1 -v -timeout=120s
+  ```
+- After ownership is established and the focused matrix is correctly fixed, run `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`. Every code-change round must report the next complete test command and label it planned or executed.
