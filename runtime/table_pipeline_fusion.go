@@ -770,6 +770,12 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	// replayable from closed Next. Explicit Close reports cleanup diagnostics
 	// only, including after a successful retry settles the child ownership.
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	if aggregate == nil {
+		// Match the ordinary Distinct iterator: once cleanup has settled,
+		// explicit Close preserves the terminal operation failure when there
+		// is no independent cleanup diagnostic to report.
+		aggregate = it.terminalErr
+	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -1398,6 +1404,12 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	// replayable from closed Next. Explicit Close reports cleanup diagnostics
 	// only, including after a successful retry settles the child ownership.
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	if aggregate == nil {
+		// Match the ordinary Distinct iterator: once cleanup has settled,
+		// explicit Close preserves the terminal operation failure when there
+		// is no independent cleanup diagnostic to report.
+		aggregate = it.terminalErr
+	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
