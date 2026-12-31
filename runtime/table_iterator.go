@@ -242,8 +242,9 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 			// its first published row; later schema-cache charges are cumulative
 			// validation work owned by the context that built the cache.
 			// Parent-owned published rows remain attached to the child until
-			// the parent consumes them, so their reservations move too; public
-			// Next rows have already detached their reservations.
+			// the parent consumes them, so their reservations move too. A public
+			// row is released on same-context advance or detached to its original
+			// caller before a different context's cursor reservations are moved.
 			// LocalGroup's public output validator owns a schema cache
 			// tied to the context that first opened that cache. Group moves
 			// only its retained checkpoint; moving this outer cache would
@@ -3152,13 +3153,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		it.lastInnerNextType = ""
 		it.lastInnerNextErr = nil
 	}
-	// Publicly returned rows have already detached their reservation and
-	// remain charged to the caller's context. This field is retained only for
-	// compatibility with older in-flight iterator states.
-
-	// Iterator-owned schema indexes and pending child reservations follow
-	// the active context during handoff. Already-published public row charges
-	// remain with the context that received those rows.
+	// The previous public row was released for same-context streaming or
+	// detached to its original caller during a context switch. Only iterator-owned
+	// schema indexes and pending child reservations follow the active context.
 	var row Value
 	if it.hasPendingRow {
 		row = it.pendingRow
@@ -4599,9 +4596,8 @@ func (it *validatingTableIterator) Close() error {
 			it.pendingRowReservation = nil
 		}
 	}
-	// Compatibility cleanup for any legacy in-flight state that still uses
-	// returnedRowReservation. Newly published public rows detach their charge
-	// at the publication boundary and are never stored in this field.
+	// Release the latest borrowed public row on Close. Older rows already
+	// detached during context switches remain charged to their original callers.
 	if it.returnedRowReservation != nil {
 		if err := it.returnedRowReservation.Release(); err != nil {
 			it.pendingRowReleaseErr = errors.Join(it.pendingRowReleaseErr, fmt.Errorf("Table iterator returned row release: %w", err))
