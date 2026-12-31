@@ -7,11 +7,14 @@ import (
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
-// tableIteratorRequiresRetainedOutputRowReservation marks this iterator's
-// freshly constructed output records as requiring a caller-owned row charge.
-// Its working set is temporary and is released before the outer validator
-// publishes the record.
-func (*expandListColumnIterator) tableIteratorRequiresRetainedOutputRowReservation() {}
+// tableIteratorRequiresRetainedOutputRowReservation reports whether the
+// most recently emitted row replaced a child row that carried a retained
+// reservation. ExpandList only needs a new caller-owned charge when it has
+// released such an input token; eager/unowned source rows keep their existing
+// working-set-only accounting.
+func (it *expandListColumnIterator) tableIteratorRequiresRetainedOutputRowReservation() bool {
+	return it != nil && it.publishedOutputRequiresReservation
+}
 
 type expandListColumnIterator struct {
 	inner                 TableRowIterator
@@ -38,10 +41,16 @@ type expandListColumnIterator struct {
 	pendingRowReleaseErr  error
 	pendingOutput         Value
 	hasPendingOutput      bool
-	workingSetRowPrepared bool
+	workingSetRowPrepared          bool
+	pendingRowRequiresReservation bool
+	publishedOutputRequiresReservation bool
 }
 
 func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, ok bool, resultErr error) {
+	// The outer validator observes the previous output marker immediately
+	// after this call returns. Reaching the next call means that observation
+	// has completed and the marker can be reset.
+	it.publishedOutputRequiresReservation = false
 	if ctx == nil {
 		ctx = NewEvaluationContext()
 	}
@@ -215,6 +224,7 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 		}
 		it.pendingRow, it.hasPendingRow = row, true
 		it.pendingRowOwner = it.inner
+		it.pendingRowRequiresReservation = tableIteratorPublishedRowReservationBytes(it.inner) > 0
 		if err := ctx.HostContext().Err(); err != nil {
 			return Value{}, false, err
 		}
@@ -240,6 +250,7 @@ func (it *expandListColumnIterator) commitPendingOutput() Value {
 	result := it.pendingOutput
 	it.pendingOutput = Value{}
 	it.hasPendingOutput = false
+	it.publishedOutputRequiresReservation = it.pendingRowRequiresReservation
 	if it.nullPending {
 		it.clearPending()
 	} else {
@@ -315,6 +326,7 @@ func (it *expandListColumnIterator) clearPending() error {
 	}
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.pendingRowRequiresReservation = false
 	it.pendingListValue = Value{}
 	it.pendingListFieldFound = false
 	it.hasPendingListValue = false
