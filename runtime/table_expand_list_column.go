@@ -101,6 +101,13 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 				if !found {
 					return Value{}, false, it.fail(fmt.Errorf("source row is missing column %q", it.column))
 				}
+				// A dynamic list generator retains its memoized production state
+				// independently of the source cursor. When expanding such a list,
+				// the detached output row needs a caller-owned reservation even if
+				// the schema-ordered source row had no published-row token.
+				if value.kind == KindList && value.listGenerator != nil {
+					it.pendingRowRequiresReservation = true
+				}
 				if value.Kind() == KindNull {
 					it.nullPending = true
 				} else {
