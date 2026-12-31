@@ -22874,3 +22874,5 @@ go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNe
 
 - The initial retained-validator patch also needs to OR the optional cleanup probe into `descendantCleanupPending`; assigning the probe result would overwrite the stronger `closed && inner != nil` ownership observation. Preserve both sources of evidence before the later child-close decision.
 - Keep `preserveDescendantNextClose` and `descendantCleanupPending` monotonic within the Close boundary: once retained child ownership establishes pending cleanup, a false later probe must not erase it.
+
+- The monotonic ownership-state correction is committed as `b4fba4096004198dfdd4cf8e5d846f47d79e1e8d` (`fix(runtime): keep retained child pending state`).
