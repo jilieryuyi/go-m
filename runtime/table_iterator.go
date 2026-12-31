@@ -8481,10 +8481,6 @@ func releaseOwnedTableIteratorRow(iterator TableRowIterator) error {
 	return owner.releasePublishedRowReservation()
 }
 
-// tableIteratorPublishedRowReservationBytes reports the retained charge for
-// a child row currently held by an owned parent. It is intentionally zero for
-// sources that publish no row token: rebuilding an ExpandList output from an
-// uncharged eager/source row must not introduce a new caller-owned charge.
 // tableIteratorRequiresRetainedOutputRowReservation defaults ordinary row
 // producers to retaining the normalized row. Operators that deliberately
 // preserve an existing unowned row or replace only temporary working state
@@ -8503,6 +8499,10 @@ func tableIteratorRequiresRetainedOutputRowReservation(iterator TableRowIterator
 	return owner.tableIteratorRequiresRetainedOutputRowReservation()
 }
 
+// tableIteratorPublishedRowReservationBytes reports the retained charge for
+// a child row currently held by an owned parent. It is intentionally zero for
+// sources that publish no row token: rebuilding an ExpandList output from an
+// uncharged eager/source row must not introduce a new caller-owned charge.
 func tableIteratorPublishedRowReservationBytes(iterator TableRowIterator) int64 {
 	owner, ok := iterator.(interface{ publishedRowReservationBytes() int64 })
 	if !ok {
