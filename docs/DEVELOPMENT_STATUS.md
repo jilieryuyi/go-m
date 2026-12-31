@@ -7165,3 +7165,18 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 After lifecycle boundaries are understood and passing, take budget/type/conversion regressions one ownership path at a time. Keep the full-suite result marked failing until a new full run passes.
+
+
+## 2027-01-01 — latest debug.log and LocalGroup fused retry correction
+
+- Latest user log: blob `02ae7823e80c37f9c4a6ac386f1c21d78bd2bb6b` (189,966 bytes); uploaded by `910ebe36f247dae70b0ddf66c4316ca09e809ba9`. Recursive tree: 5,313 entries, `truncated=false`; only root `debug.log` matches `debug*.log`.
+- The tester pulled through `8b9a2c75acd5ea8fcb6dec1f9e5397943ecdc00b`. `go vet ./...` passed. `go test ./... -timeout=300s` failed in Runtime after 181.069s, with 40 distinct top-level Runtime failures (52 failure events including duplicate selections/subtests); other listed packages passed/cached.
+- The log also contains focused runs: five Group pipeline source-Close retry tests failed; the FillUp + nested Group/Join refund selection failed; all five Expand EOF cleanup regressions passed. Focused test commands are historical user-run evidence for `8b9a2c7`, not verification of the subsequent fix.
+- Source trace establishes why Group retries remained blocked: the LocalGroup descendant-published marker intentionally remains true while its child cleanup is pending. The two fused Distinct Close methods checked that durable marker unconditionally, so after the first explicit Close had consumed the one-shot skip and retained the pending diagnostic, the next Close entered the publication branch again instead of retrying the child.
+- Production commit: `4922256272bcf14503ec8c39dfed0565906fcd93` — `fix(runtime): advance LocalGroup close retry handoff`. Both fused Distinct Close methods now distinguish the Next-owned/first-publication boundary from a subsequent explicit retry using the active skip state and retained pending diagnostic. This is a source-level correction only; it remains unverified by Go tests.
+- Documentation commit for plan update follows this code commit. No local checkout, local gofmt/build/test/vet/race/fuzz/benchmark, or exact-HEAD CI result is available. User worktree status is unknown.
+- Whole-project progress remains 43–53% (central 48%, low confidence); no completion increase is claimed. Next verification: run the five focused Group retry tests, then nested Group/Join refund + FillUp, then Expand EOF regressions. Independent budget, type, conversion, Distinct, and Fused regressions remain open.
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure)$' -count=1 -v -timeout=180s
+```
