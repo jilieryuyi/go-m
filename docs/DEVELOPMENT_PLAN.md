@@ -22859,3 +22859,12 @@ gofmt -w runtime/table_group_lazy.go
 go vet ./...
 go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s
 ```
+
+
+## 2026-12-31 — Retain a closed validator while its child is still attached
+
+- Latest tester upload: root `debug.log`, Blob SHA `f3800d9976b43e49e65796e58b48aa68a1266f13` (263,117 bytes), uploaded at `5f45e5baeaad103a948155c63fa69c651fefae2c`. Recursive Git Tree at that HEAD: 5,313 entries, `truncated=false`; the only root `debug*.log` is `debug.log`.
+- Tester pulled through `887d6c99b239d2d184258ae71f3ca35bfd66b2ca`; `go vet ./...` and `gofmt -w runtime/table_group_lazy.go` passed. The focused LocalGroup source-Next failure regression still failed with source Next=1/Close=2. At first leaf Close entry the nested validator was already `closed=true`; at the second entry it still retained the same leaf source and had `pendingChildErr=P10-2327 pipeline cleanup remains pending`. LocalGroup had become `closed=true` without publishing `descendantNextCloseHandoffPublished`.
+- The previous pre-probe gate still depended on cleanup-state/diagnostic channels. A closed validator retaining a non-nil child is itself concrete evidence that its Close attempt has not detached/completed that child; it must not be re-entered during the same Next unwind even if a diagnostic accessor filters the pending cause as already included in the terminal Next result.
+- Production follow-up: when LocalGroup directly owns a closed `validatingTableIterator` whose `inner` remains non-nil, classify the descendant as pending and preserve the Next-close handoff. The later probe may add evidence but cannot overwrite this ownership-derived pending state. Existing source Next=1/Close=1 and explicit Close retry assertions remain unchanged.
+- This is a remote GitHub API patch, not a local checkout. Assistant did not run gofmt, build, vet, focused tests, Runtime/full tests, race, coverage, fuzz, or benchmarks. Treat the change as unverified until the tester runs the exact resulting main HEAD.
