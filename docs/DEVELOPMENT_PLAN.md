@@ -23364,3 +23364,29 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 Only after the focused lifecycle gates pass, rerun `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`. Preserve each exit status and complete output in the next root `debug*.log`.
+
+
+## 2027-01-01 — nested pending-close diagnostic reintroduced published operation cause
+
+- Refreshed latest `main`, recursive Git Tree, recent commits, root contents, and root `debug*.log`. Latest tester commit is `04882cdb8ca21ab67074eb35449e7605e6cf0771` (`debug test`), parent `220dbb68053a5bd96f3a1c97fffb39509a8de7f0). Complete Tree: 5,313 entries, `truncated=false`; only root log is `debug.log`, Blob SHA `065f7f7635d5f059a304f9a5990f95bdf8f950a7`, GitHub size 97,033 bytes (96,921 retrieved text bytes).
+- The log's pull advanced tester checkout from `ed1e20781` to `220dbb680`, so this run includes the previous fused Distinct cleanup-channel commits. User `go vet ./...`: PASS. User `go test ./... -timeout=300s`: FAIL, Runtime 187.672s, 39 distinct top-level failing tests. No focused regression commands are recorded in this log.
+- P10-2327 is still failing, but the failure has moved to a precise diagnostic-aggregation boundary. The fused iterator now keeps its `pendingChildErr` cleanup-only. The outer Validator has `terminalErrReportedToClose=true` and its own `closeErr`/local pending channels are filtered. However, `tableIteratorPendingCloseDiagnostic(validating)` appended `tableIteratorPendingCloseDiagnostic(it.inner)` *after* filtering the local channels. That recursive descendant walk reintroduced the LocalGroup/Deferred/Fused pending diagnostic containing the already-published source-read cause. The regression assertion at `table_group_filter_project_distinct_explicit_close_error_test.go:787-792` proves that `errors.Is(pendingDiagnostic, outer.terminalErr)` remains true.
+- Production fix committed remotely in `runtime/table_iterator.go`: compose local Close/pending diagnostics with the recursive child diagnostic first, then apply the validator's terminal-cause exclusion to the complete aggregate. Preserve the existing `completedCloseOnlyReportedToClose` exception, since pure completed-Close replay has different semantics. Commit `8d0ca842f2f7489bf5233249a737767d4f9d498a`, source Blob SHA `86a400eccddbdf50d2813ba76fd37b365c422ea9`.
+- Other failing areas remain open. In addition to the 3 Group/Distinct EOF/Next cleanup tests and FillUp Close replay, nested LocalGroup reservation retries still retain tokens or fail refunds; Join/Distinct/Group retries show multiple reservation owners attempting to refund against a zero context balance, and several tokens are not retried after ledger restoration. Context handoff tests retain bytes in the previous context. Fused hash/fallback budget retry tests fail before first row publication or force source/key callbacks an extra time. Separate failures also remain in ListValueSet structural duplicate retry, Record conversion/rename/reorder reservations, Table dynamic row budget, NestedJoin right-outer expansion, CSV scratch boundary, native typed-lazy validation, EmbeddedDocument type integration, ValueMatches scratch budget, MatchingRows allocation budgets, LazyColumn allocation charges, Combine reservation transfer, Distinct comparer retries, ProjectDistinct plan expectations, and terminal comparer panic cleanup.
+- Verification boundary: this source edit is after the user's test run. GitHub API only; no assistant-local clone/worktree, gofmt, compile, tests, race, coverage, fuzz, or benchmark executed. User-local git status remains unknown.
+
+### Next focused verification on latest main
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure|TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure|TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently|TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic|TestJoinDistinctGroupCloseRetriesAllReservationRefunds|TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=180s
+```
+
+```bash
+go test ./runtime -run '^TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets$' -count=1 -v -timeout=120s
+```
+
+Only after focused lifecycle and budget gates pass, rerun `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`. Capture full output and each exit code in the next root `debug*.log`.
