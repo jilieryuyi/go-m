@@ -6703,3 +6703,16 @@ go vet ./...
 - Next exact-HEAD tester command:
   `gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go; go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`.
   Inspect the new `P10-2327 handoff state` line before changing production Close logic. Do not suppress a Close or relax the 1/1 assertion. After the state identifies which marker is cleared and by which owner, fix that single handoff and rerun the focused retry assertions.
+
+
+## 2026-12-31 — Source-Close entry snapshots for nested ownership handoff
+
+- New tester artifact: root `debug.log`, Blob SHA `31137143497ccdc3ec62d6c86b735115009340a2` (98,897 bytes). Latest tester base before this round: `4cc9e6b62eb95256a490e49c0142068338d8304d`; recursive Tree has 5,313 entries and `truncated=false`; only root debug log is `debug.log`.
+- Tester executed `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL (Runtime 187.710s); `go test ./runtime -count=1 -timeout=300s` FAIL (189.333s); gofmt on the test fixture PASS; focused `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` FAIL (3.977s). The full Runtime log still has 30 distinct top-level failing test names. No final `git status` is present.
+- New post-Next state line: outer validator has `skip=true attemptedFromNext=true`; fused iterator has `skip=true`; LocalGroup has `closed=true inner=nil`, with `closeCallFromNext=false`, `closeAttemptedFromNext=false`, and `descendantNextCloseHandoffPublished=false`. Leaf counts remain Next=1, Close=2.
+- The captured stacks continue to prove: first leaf Close is nested-validator `finish -> Close` during LocalGroup's source pull; second leaf Close is reached through `outer validatingTableIterator.finish -> Close -> LocalGroup.Close -> nested validatingTableIterator.Close`. The post-return snapshot is too late to establish which marker/state was present when the second leaf Close began.
+- Added a test-only callback on the fake source. It snapshots outer validator, fused owner, LocalGroup, and nested validator state at the exact entry to each leaf `source.Close()`. Existing count and retry assertions remain unchanged. This is diagnostic-only; no production behavior was modified.
+- Commit: `dd472e17933fd69f6fc672eac6ada96c1706838f` — `test(runtime): snapshot owners at source Close entry`. GitHub API read/write only; assistant did not run local gofmt/build/vet/test/race/coverage/fuzz/benchmark.
+- Next command on exact HEAD:
+  `git pull origin main; gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go; go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`.
+  Inspect both `P10-2327 source Close entry` records. Make no production change until the first and second Close entry snapshots establish the exact handoff transition.
