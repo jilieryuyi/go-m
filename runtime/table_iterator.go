@@ -4645,7 +4645,7 @@ func (it *validatingTableIterator) Close() error {
 		}
 		fusedCleanupOnlyEOF = (errors.As(pendingErr, &cleanupOnly) || errors.As(pendingErr, &deferredCleanup)) &&
 			skip && !nestedValidatorHandoff && !hasNonCleanupCause &&
-			tableIteratorStableTerminalError(inner) == nil
+			tableIteratorStableTerminalError(inner) == nil && !localGroupNextHandoff
 		if fusedCleanupOnlyEOF {
 			switch fused := child.(type) {
 			case *filterThenProjectDistinctTableIterator:
