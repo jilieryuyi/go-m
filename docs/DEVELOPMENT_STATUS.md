@@ -6876,3 +6876,5 @@ go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNe
 
 - Tightened the preceding production change: the pre-probe now combines `pending` with the ownership-derived `descendantCleanupPending` using logical OR, rather than overwriting it. This is necessary because the same Close boundary must retain the invariant `closed validator + attached child => pending handoff` even if a later state probe reports false.
 - Remote GitHub update only; no assistant-side Go validation. Exact tester validation remains pending.
+
+- Exact production follow-up commit: `b4fba4096004198dfdd4cf8e5d846f47d79e1e8d` (`fix(runtime): keep retained child pending state`); source blob `bd942360492385d4e50a20659e2c78a25d655628`. Final verification on this remote HEAD is limited to GitHub readback/tree consistency; no Go command was executed by the assistant.
