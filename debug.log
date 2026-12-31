@@ -6,23 +6,20 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   a8c5654ad..2987fc4b0  main       -> origin/main
-Updating a8c5654ad..2987fc4b0
+   25b4811f2..9b7a9379a  main       -> origin/main
+Updating 25b4811f2..9b7a9379a
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                           |  23 ++-
- docs/DEVELOPMENT_STATUS.md                         |  16 +-
- .../table_distinct_fallback_budget_retry_test.go   |  19 +-
- .../table_distinct_transient_close_retry_test.go   |  14 +-
- runtime/table_pipeline_fusion.go                   | 229 ++++++++++++++++++++-
- .../table_reservation_transfer_lifecycle_test.go   |  16 +-
- 6 files changed, 287 insertions(+), 30 deletions(-)
+ docs/DEVELOPMENT_PLAN.md         | 22 ++++++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md       | 22 ++++++++++++++++++++++
+ runtime/table_pipeline_fusion.go |  2 ++
+ 3 files changed, 46 insertions(+)
 
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 # github.com/jilieryuyi/go-m/runtime
 # [github.com/jilieryuyi/go-m/runtime]
-vet.exe: runtime\table_pipeline_fusion.go:1059:105: expected ';', found '{' (and 1 more errors)
+vet.exe: runtime\table_pipeline_fusion.go:1061:105: expected ';', found '{'
 
 ===== exit 1 =====
 
@@ -33,8 +30,7 @@ ok  	github.com/jilieryuyi/go-m/automation	(cached)
 ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
 # github.com/jilieryuyi/go-m/runtime [github.com/jilieryuyi/go-m/runtime.test]
-runtime\table_pipeline_fusion.go:1059:105: syntax error: unexpected { at end of statement
-runtime\table_pipeline_fusion.go:1332:60: syntax error: unexpected name error in argument list; possibly missing comma or )
+runtime\table_pipeline_fusion.go:1061:105: syntax error: unexpected { at end of statement
 FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
@@ -43,28 +39,19 @@ FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestDistinctFallbackGrowthFailureCloseRefundsLatestContext|TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner|TestDistinctTransientComparerRetryTransfersFallbackBudget|TestDistinctTransientComparerRetryPrecedesSourceCloseFailure|TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure|TestTransferRetainedReservationsTraversesJoinGroupDistinctChain)$' -count=1 -v -timeout=120s =====
-# github.com/jilieryuyi/go-m/runtime [github.com/jilieryuyi/go-m/runtime.test]
-runtime\table_pipeline_fusion.go:1059:105: syntax error: unexpected { at end of statement
-runtime\table_pipeline_fusion.go:1332:60: syntax error: unexpected name error in argument list; possibly missing comma or )
-FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
-FAIL
+===== C:\Program Files\Git\bin\bash.exe -c go vet =====
+no Go files in D:\github\go-m
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s =====
-# github.com/jilieryuyi/go-m/runtime [github.com/jilieryuyi/go-m/runtime.test]
-runtime\table_pipeline_fusion.go:1059:105: syntax error: unexpected { at end of statement
-runtime\table_pipeline_fusion.go:1332:60: syntax error: unexpected name error in argument list; possibly missing comma or )
-FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
-FAIL
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/table_pipeline_fusion.go =====
+runtime/table_pipeline_fusion.go:1061:105: expected ';', found '{'
 
-===== exit 1 =====
+===== exit 2 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -count=1 -timeout=300s =====
 # github.com/jilieryuyi/go-m/runtime [github.com/jilieryuyi/go-m/runtime.test]
-runtime\table_pipeline_fusion.go:1059:105: syntax error: unexpected { at end of statement
-runtime\table_pipeline_fusion.go:1332:60: syntax error: unexpected name error in argument list; possibly missing comma or )
+runtime\table_pipeline_fusion.go:1061:105: syntax error: unexpected { at end of statement
 FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
 FAIL
 
