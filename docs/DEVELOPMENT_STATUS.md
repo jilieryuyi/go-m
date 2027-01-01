@@ -7992,3 +7992,24 @@ go vet ./...
 - The final log command `go vet` (without `./...`) exited 1 with `no Go files in D:\github\go-m`; this is an invocation error, not a vet diagnostic. The earlier correctly scoped `go vet ./...` passed.
 - No assistant-local checkout, build, tests, vet, race, or benchmark was run. No production change is made in this follow-up because the two new timeout stacks indicate separate roots and require focused reproduction before a safe fix.
 - Next isolation: run `TestFileJoinAdaptiveDecisionRepositoryConcurrentAppendCompactAndSnapshot` alone with verbose output and a longer timeout; capture all goroutines if it blocks again. Separately run `TestJoinOptimizerMixedEvidencePlanDeterministic/relations_09/star` alone and inspect optimizer frontier/candidate diagnostics and scaling before changing Pareto pruning. Keep the already-passing file-lock focused tests as a regression gate. Then group the deterministic Runtime failures by shared implementation and fix one root cause at a time.
+
+
+## Follow-up — 2027-01-02 (Tester log at d37e8f2)
+
+- Latest Tester upload: root `debug.log`, blob `8b093636e1721d7b7d8dc30da585e129e7819cbd`, 31,190 bytes / 346 lines. Recursive Git Tree: 5,314 entries, `truncated=false`; this is the only root `debug*.log`. Upload commit `d37e8f21fbc51ed753cf078e624b050ca97e6b4d` changes only the log and has parent `8a2a2ff31af881be145b792548f675d8efabf16b`. Tester pulled `db17777be..8a2a2ff31`; `git checkout .` reported no paths updated. No final `git status` was captured, so worktree cleanliness remains unknown.
+- `go vet ./...` passed (exit 0).
+- `go test ./... -timeout=300s` failed after 300.961s. It reported 31 top-level Runtime test failures (including projection subtests) across List Set indexing, Record/Table byte-budget accounting, NestedJoin lineage, typed-lazy/embedded-document type handling, MatchingRows reservation/demand ordering, Combine/Distinct budget transfer and plan semantics, and Group/FillUp/Join cleanup state. The final timeout stack is in `TestFileTransactionalSinkConcurrentApplyHasOnePhysicalWrite`: Windows `MoveFileEx` / `os.Rename` is blocked in `TableIncrementalExecutionFileStore.acquireRunLock` at `runtime/table_incremental_execution_file_store.go:363`, while concurrent sink Apply calls wait. This is distinct from the earlier repository Snapshot and Join optimizer timeout stacks.
+- `go test ./runtime -timeout=60s` timed out at 60.610s in `TestWALRetentionExecutorV1RunsTwoAnchoredFileBackedRoundsAcrossRestarts`. Its active goroutine is blocked in Windows `CreateDirectory` / `os.Mkdir` at `acquireResourceRecoveryTaskConsumerFenceFileLock` (`runtime/resource_scheduler_consumer_fenced_effects_file.go:275`), reached from `CompareAndSwap` while `RecoverAndCheckpoint` persists the WAL checkpoint. This is a separate filesystem syscall and call path from the transactional sink `MoveFileEx` timeout. The stack alone does not prove a stale lock, a process-gate deadlock, a path alias, or an antivirus/filter-driver cause; do not remove the cross-process directory claim or change locking semantics speculatively.
+- The two previous isolated tests now pass on the Tester run: `TestFileJoinAdaptiveDecisionRepositoryConcurrentAppendCompactAndSnapshot` (25.46s) and `TestJoinOptimizerMixedEvidencePlanDeterministic/relations_09/star` (7.45s). These focused passes show the prior timeouts are not reproduced in isolation on this run; they do not establish the full-suite hang's root cause.
+- No production source change was made in this follow-up. No assistant-local checkout, Go build/test/vet, gofmt, race, coverage, fuzz, or benchmark was run; all results above are Tester-provided. The latest log contains no final worktree status.
+
+### Next focused validation
+
+```powershell
+go test ./runtime -run '^TestWALRetentionExecutorV1RunsTwoAnchoredFileBackedRoundsAcrossRestarts$' -count=1 -v -timeout=180s
+go test ./runtime -run '^TestFileTransactionalSinkConcurrentApplyHasOnePhysicalWrite$' -count=1 -v -timeout=180s
+go test ./runtime -run '^(TestOutboxClaimsAreExclusiveAcrossIndependentFileStoreInstances|TestFenceFileLockWaitHonorsContextWithinProcess)$' -count=1 -v -timeout=180s
+go vet ./...
+```
+
+- If either filesystem-focused test hangs alone, capture the complete goroutine dump and the exact lock/temp paths; inspect whether the OS call itself remains blocked, whether the directory already exists, and whether all same-path callers share the same process gate. Keep the two timeout paths separate. Then fix deterministic Runtime assertion clusters one root cause at a time; do not relax assertions or release retained resources early.
