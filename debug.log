@@ -6,13 +6,15 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   db59e2956..930d2990f  main       -> origin/main
-Updating db59e2956..930d2990f
+   48bbb8f1f..0f49d0081  main       -> origin/main
+Updating 48bbb8f1f..0f49d0081
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                | 24 ++++++++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md              | 24 ++++++++++++++++++++++++
- docs/TESTER_REVIEW_2027-01-01_latest.md | 24 ++++++++++++++++++++++++
- 3 files changed, 72 insertions(+)
+ docs/DEVELOPMENT_PLAN.md                | 21 +++++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md              | 21 +++++++++++++++++++++
+ docs/TESTER_REVIEW_2027-01-01_latest.md | 21 +++++++++++++++++++++
+ runtime/table_iterator.go               | 15 ++++++++++-----
+ runtime/table_join_stream.go            |  6 ++++++
+ 5 files changed, 79 insertions(+), 5 deletions(-)
 
 ===== exit 0 =====
 
@@ -28,54 +30,52 @@ ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
 panic: test timed out after 5m0s
 	running tests:
-		TestWALRetentionIntentV1RetriesPublishedPhaseAfterDirectorySyncFailure (0s)
+		TestWALRetentionIntentV1DurablePhaseProgression (0s)
 
-goroutine 7048 [running]:
+goroutine 7447 [running]:
 testing.(*M).startAlarm.func1()
 	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
 created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0x32bef1db6000, {0x7ff66e1bed5c?, 0x7ff66c50f48e?}, 0x7ff66e22e370)
+testing.(*T).Run(0x208f24ada200, {0x7ff69007d38e?, 0x7ff68e4bf48e?}, 0x7ff6901de320)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0x32bef1db6000)
+testing.runTests.func1(0x208f24ada200)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0x32bef1db6000, 0x32bef1d3bc58)
+testing.tRunner(0x208f24ada200, 0x208f24c5dc58)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff66e030620, 0x1a}, {0x7ff66e05f800, 0x22}, 0x32bef1dae000, {0x7ff66f1d1840, 0x1a75, 0x1a75}, {0xc2c606936c34dba0, 0x45e97b3215, ...})
+testing.runTests({0x7ff68ffe0620, 0x1a}, {0x7ff69000f800, 0x22}, 0x208f24ae2120, {0x7ff691181840, 0x1a75, 0x1a75}, {0xc2c60857770d2fdc, 0x45e62ecc11, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0x32bef1da6000)
+testing.(*M).Run(0x208f24c24280)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
 main.main()
 	_testmain.go:14304 +0x9b
 
-goroutine 7047 [syscall]:
-syscall.syscalln(0x0?, 0x0?, {0x32bef2393ff0?, 0xbc?, 0x0?})
+goroutine 7446 [syscall]:
+syscall.syscalln(0x0?, 0x0?, {0x208f24d74c58?, 0xd0?, 0x0?})
 	C:/Program Files/Go/src/runtime/syscall_windows.go:431 +0x4e
-syscall.SyscallN(0x7ff66c48419e?, {0x32bef2393ff0?, 0x5d?, 0x32bef1cfe900?})
+syscall.SyscallN(0x7ff68e43419e?, {0x208f24d74c58?, 0x67?, 0x208f24c92680?})
 	C:/Program Files/Go/src/syscall/dll_windows.go:99 +0x1e
-syscall.GetFileAttributesEx(0x32bef1e5c360?, 0x0, 0x32bef2394078?)
-	C:/Program Files/Go/src/syscall/zsyscall_windows.go:750 +0x85
-os.stat({0x7ff66dffcf9a, 0x5}, {0x32bef1e5c360, 0x5d}, 0x0)
-	C:/Program Files/Go/src/os/stat_windows.go:37 +0x1b9
-os.lstatNolog({0x32bef1e5c360?, 0x25?})
-	C:/Program Files/Go/src/os/stat_windows.go:141 +0x4c
-os.Lstat({0x32bef1e5c360, 0x5d})
-	C:/Program Files/Go/src/os/stat.go:26 +0x2c
-github.com/jilieryuyi/go-m/runtime.validateResourceRecoveryTaskConsumerWALRetentionDirectoryV1({0x32bef1e5c360, 0x5d})
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_intent_v1.go:312 +0x25
-github.com/jilieryuyi/go-m/runtime.LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1({_, _}, {_, _})
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_intent_v1.go:137 +0x1b6
-github.com/jilieryuyi/go-m/runtime.saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1({_, _}, {_, _}, {0x1, {0x7ff66e0082b8, 0xd}, {0x7ff66e012f54, 0x12}, {0x7ff66e00288e, ...}, ...}, ...)
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_intent_v1.go:206 +0x3cf
-github.com/jilieryuyi/go-m/runtime.TestWALRetentionIntentV1RetriesPublishedPhaseAfterDirectorySyncFailure(0x32bef1e78400)
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_intent_v1_test.go:401 +0x347
-testing.tRunner(0x32bef1e78400, 0x7ff66e22e370)
+internal/syscall/windows.MoveFileEx(0x208f24c605a0?, 0x67?, 0x1)
+	C:/Program Files/Go/src/internal/syscall/windows/zsyscall_windows.go:455 +0x85
+internal/syscall/windows.Rename({0x208f24ca8180?, 0x208f24d74ce8?}, {0x208f24c605a0, 0x67})
+	C:/Program Files/Go/src/internal/syscall/windows/syscall_windows.go:366 +0x86
+os.rename({0x208f24ca8180, 0x71}, {0x208f24c605a0, 0x67})
+	C:/Program Files/Go/src/os/file_windows.go:260 +0x85
+os.Rename(...)
+	C:/Program Files/Go/src/os/file.go:438
+github.com/jilieryuyi/go-m/runtime.saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1({_, _}, {_, _}, {0x1, {0x7ff68ffb82b8, 0xd}, {0x7ff68ffc2f54, 0x12}, {0x7ff68ffb288e, ...}, ...}, ...)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_intent_v1.go:253 +0x1337
+github.com/jilieryuyi/go-m/runtime.SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(...)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_intent_v1.go:189
+github.com/jilieryuyi/go-m/runtime.TestWALRetentionIntentV1DurablePhaseProgression(0x208f24f0e400)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_intent_v1_test.go:153 +0x4b5
+testing.tRunner(0x208f24f0e400, 0x7ff6901de320)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-FAIL	github.com/jilieryuyi/go-m/runtime	302.900s
+FAIL	github.com/jilieryuyi/go-m/runtime	301.068s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
@@ -83,7 +83,7 @@ FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure)$' -count=1 -v -timeout=180s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s =====
 === RUN   TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce
     table_fill_up_join_close_retry_test.go:157: terminal iterator diagnostics: type=*runtime.validatingTableIterator completed=FillUp source close failed pending=<nil> stable-terminal=<nil>
     table_fill_up_join_close_retry_test.go:159: outer validator diagnostics: child=*runtime.streamJoinIterator terminal=<nil> close=<nil> pending-child=<nil> completed-child=FillUp source close failed terminal-reported=false close-only-reported=false
@@ -93,6 +93,13 @@ FAIL
 === RUN   TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure
     table_group_filter_project_distinct_close_error_test.go:68: source Close failure was misclassified as terminal read error: pipeline source close failed
 --- FAIL: TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	3.323s
+FAIL
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=180s =====
 === RUN   TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure
     table_group_filter_project_distinct_explicit_close_error_test.go:705: P10-2327 source Close entry 1 owners: root closed=false skip=false attempted=false inner=*runtime.filterThenProjectDistinctTableIterator; fused closed=false skip=false attempted=true closeFromNext=false inner=*runtime.deferredTableIterator; group closed=false descendantPublished=false closeFromNext=false attempted=false inner=*runtime.validatingTableIterator childAttempted=true childPending=true childStateErr=<nil>; nestedValidator=true
     table_group_filter_project_distinct_explicit_close_error_test.go:712: P10-2327 source Close entry 1 nested validator: closed=true skip=false attempted=false inner=*runtime.p2327NextFailureCleanupSource closeErr=<nil> pendingErr=<nil>
@@ -101,78 +108,78 @@ FAIL
         table retained resource cleanup failed: child cleanup remains pending
         table retained resource cleanup failed: child cleanup remains pending source Next=1 Close=1 root=*runtime.validatingTableIterator
     table_group_filter_project_distinct_explicit_close_error_test.go:723: P10-2327 source Close call 1 stack:
-        goroutine 20 [running]:
+        goroutine 8 [running]:
         runtime/debug.Stack()
         	C:/Program Files/Go/src/runtime/debug/stack.go:26 +0x5e
-        github.com/jilieryuyi/go-m/runtime.(*p2327NextFailureCleanupSource).Close(0x2827f381ca00)
+        github.com/jilieryuyi/go-m/runtime.(*p2327NextFailureCleanupSource).Close(0x36c653ae0980)
         	D:/github/go-m/runtime/table_group_filter_project_distinct_explicit_close_error_test.go:640 +0x25
-        github.com/jilieryuyi/go-m/runtime.invokeTableIteratorClose({0x7ff615034cb0?, 0x2827f381ca00?})
-        	D:/github/go-m/runtime/table_iterator.go:8835 +0x62
-        github.com/jilieryuyi/go-m/runtime.closeTableIteratorOnceAttempt(0x2827f383d8c8, 0x2827f383d958)
+        github.com/jilieryuyi/go-m/runtime.invokeTableIteratorClose({0x7ff6e4834cb0?, 0x36c653ae0980?})
+        	D:/github/go-m/runtime/table_iterator.go:8840 +0x62
+        github.com/jilieryuyi/go-m/runtime.closeTableIteratorOnceAttempt(0x36c653b30588, 0x36c653b30618)
         	D:/github/go-m/runtime/table_iterator.go:1989 +0xe7
-        github.com/jilieryuyi/go-m/runtime.closeTableIteratorOnceAttemptWithNestedStats(0x2827f383d8c8, 0x2827f383d958)
+        github.com/jilieryuyi/go-m/runtime.closeTableIteratorOnceAttemptWithNestedStats(0x36c653b30588, 0x36c653b30618)
         	D:/github/go-m/runtime/table_iterator.go:2099 +0x3e
-        github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Close(0x2827f383d8c8)
-        	D:/github/go-m/runtime/table_iterator.go:4892 +0x105a
-        github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).finish(0x2827f383d8c8, {0x7ff615030ff8, 0x2827f38a71f0})
-        	D:/github/go-m/runtime/table_iterator.go:3044 +0x23b2
+        github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Close(0x36c653b30588)
+        	D:/github/go-m/runtime/table_iterator.go:4897 +0x105a
+        github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).finish(0x36c653b30588, {0x7ff6e4830ff8, 0x36c653b4cb00})
+        	D:/github/go-m/runtime/table_iterator.go:3049 +0x2472
         github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).next(_, _, _, _, _)
-        	D:/github/go-m/runtime/table_iterator.go:3410 +0x345c
+        	D:/github/go-m/runtime/table_iterator.go:3415 +0x345c
         github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).nextOwned(_, _)
-        	D:/github/go-m/runtime/table_iterator.go:3159 +0x7f
+        	D:/github/go-m/runtime/table_iterator.go:3164 +0x7f
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextOwned.func1()
-        	D:/github/go-m/runtime/table_iterator.go:8696 +0x7f
+        	D:/github/go-m/runtime/table_iterator.go:8701 +0x7f
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextObserved({_, _}, _, _, _)
-        	D:/github/go-m/runtime/table_iterator.go:8690 +0x1b3
+        	D:/github/go-m/runtime/table_iterator.go:8695 +0x1b3
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextOwned({_, _}, _)
-        	D:/github/go-m/runtime/table_iterator.go:8695 +0xe5
-        github.com/jilieryuyi/go-m/runtime.(*localGroupStreamingIterator).pullCandidate(0x2827f3822e08, 0x2827f3839080)
+        	D:/github/go-m/runtime/table_iterator.go:8700 +0xe5
+        github.com/jilieryuyi/go-m/runtime.(*localGroupStreamingIterator).pullCandidate(0x36c653b01c08, 0x36c653afa580)
         	D:/github/go-m/runtime/table_group_lazy.go:1028 +0x85
         github.com/jilieryuyi/go-m/runtime.(*localGroupStreamingIterator).Next(_, _)
         	D:/github/go-m/runtime/table_group_lazy.go:1671 +0x854
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNext.func1()
-        	D:/github/go-m/runtime/table_iterator.go:8803 +0x7f
+        	D:/github/go-m/runtime/table_iterator.go:8808 +0x7f
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextObserved({_, _}, _, _, _)
-        	D:/github/go-m/runtime/table_iterator.go:8690 +0x1b3
+        	D:/github/go-m/runtime/table_iterator.go:8695 +0x1b3
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNext({_, _}, _)
-        	D:/github/go-m/runtime/table_iterator.go:8802 +0xbb
+        	D:/github/go-m/runtime/table_iterator.go:8807 +0xbb
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextOwned({_, _}, _)
-        	D:/github/go-m/runtime/table_iterator.go:8699 +0x1ac
+        	D:/github/go-m/runtime/table_iterator.go:8704 +0x1ac
         github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).next(_, _, _, _, _)
-        	D:/github/go-m/runtime/table_iterator.go:3282 +0x778
+        	D:/github/go-m/runtime/table_iterator.go:3287 +0x778
         github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).nextOwned(_, _)
-        	D:/github/go-m/runtime/table_iterator.go:3159 +0x7f
+        	D:/github/go-m/runtime/table_iterator.go:3164 +0x7f
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextOwned.func1()
-        	D:/github/go-m/runtime/table_iterator.go:8696 +0x7f
+        	D:/github/go-m/runtime/table_iterator.go:8701 +0x7f
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextObserved({_, _}, _, _, _)
-        	D:/github/go-m/runtime/table_iterator.go:8690 +0x1b3
+        	D:/github/go-m/runtime/table_iterator.go:8695 +0x1b3
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextOwned({_, _}, _)
-        	D:/github/go-m/runtime/table_iterator.go:8695 +0xe5
+        	D:/github/go-m/runtime/table_iterator.go:8700 +0xe5
         github.com/jilieryuyi/go-m/runtime.(*deferredTableIterator).next(_, _, _)
         	D:/github/go-m/runtime/table_pipeline_fusion.go:56 +0x1da
         github.com/jilieryuyi/go-m/runtime.(*deferredTableIterator).nextOwned(_, _)
         	D:/github/go-m/runtime/table_pipeline_fusion.go:29 +0x77
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextOwned.func1()
-        	D:/github/go-m/runtime/table_iterator.go:8696 +0x7f
+        	D:/github/go-m/runtime/table_iterator.go:8701 +0x7f
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextObserved({_, _}, _, _, _)
-        	D:/github/go-m/runtime/table_iterator.go:8690 +0x1b3
+        	D:/github/go-m/runtime/table_iterator.go:8695 +0x1b3
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextOwned({_, _}, _)
-        	D:/github/go-m/runtime/table_iterator.go:8695 +0xe5
+        	D:/github/go-m/runtime/table_iterator.go:8700 +0xe5
         github.com/jilieryuyi/go-m/runtime.(*filterThenProjectDistinctTableIterator).Next(_, _)
         	D:/github/go-m/runtime/table_pipeline_fusion.go:951 +0x685
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNext.func1()
-        	D:/github/go-m/runtime/table_iterator.go:8803 +0x7f
+        	D:/github/go-m/runtime/table_iterator.go:8808 +0x7f
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextObserved({_, _}, _, _, _)
-        	D:/github/go-m/runtime/table_iterator.go:8690 +0x1b3
+        	D:/github/go-m/runtime/table_iterator.go:8695 +0x1b3
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNext({_, _}, _)
-        	D:/github/go-m/runtime/table_iterator.go:8802 +0xbb
+        	D:/github/go-m/runtime/table_iterator.go:8807 +0xbb
         github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).next(_, _, _, _, _)
-        	D:/github/go-m/runtime/table_iterator.go:3284 +0x845
+        	D:/github/go-m/runtime/table_iterator.go:3289 +0x845
         github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Next(_, _)
-        	D:/github/go-m/runtime/table_iterator.go:3135 +0x7f
-        github.com/jilieryuyi/go-m/runtime.TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(0x2827f385e600)
+        	D:/github/go-m/runtime/table_iterator.go:3140 +0x7f
+        github.com/jilieryuyi/go-m/runtime.TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(0x36c65399c400)
         	D:/github/go-m/runtime/table_group_filter_project_distinct_explicit_close_error_test.go:718 +0x64c
-        testing.tRunner(0x2827f385e600, 0x7ff6150047e0)
+        testing.tRunner(0x36c65399c400, 0x7ff6e48047e0)
         	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
         created by testing.(*T).Run in goroutine 1
         	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
@@ -203,22 +210,30 @@ FAIL
     table_group_filter_project_distinct_explicit_close_error_test.go:712: P10-2327 source Close entry 2 nested validator: closed=true skip=false attempted=false inner=*runtime.p2327NextFailureCleanupSource closeErr=<nil> pendingErr=P10-2327 pipeline cleanup remains pending
     table_group_filter_project_distinct_explicit_close_error_test.go:879: after retry Close: source Next=1 Close=2 err=P10-2327 pipeline cleanup remains pending iterator=*runtime.validatingTableIterator
     table_group_filter_project_distinct_explicit_close_error_test.go:881: P10-2327 retry root: closed=true terminal=P10-2327 pipeline source read failure close=P10-2327 pipeline cleanup remains pending pending=<nil> skip=false attemptedFromNext=false fusedPublished=false child=<nil>
-    table_group_filter_project_distinct_explicit_close_error_test.go:887: P10-2327 retained semantic LocalGroup after retry: ptr=0x2827f3822e08 closed=true done=false terminal=P10-2327 pipeline source read failure close=P10-2327 pipeline cleanup remains pending completedChild=<nil> completedEquality=<nil> pending=<nil> pendingHandoff=<nil> inner=<nil> childAttempt=<nil> childCompleted=<nil> cleanupPending=false cleanupStateErr=<nil>
+    table_group_filter_project_distinct_explicit_close_error_test.go:887: P10-2327 retained semantic LocalGroup after retry: ptr=0x36c653b01c08 closed=true done=false terminal=P10-2327 pipeline source read failure close=P10-2327 pipeline cleanup remains pending completedChild=<nil> completedEquality=<nil> pending=<nil> pendingHandoff=<nil> inner=<nil> childAttempt=<nil> childCompleted=<nil> cleanupPending=false cleanupStateErr=<nil>
     table_group_filter_project_distinct_explicit_close_error_test.go:915: Close retry=P10-2327 pipeline cleanup remains pending, want successful cleanup (source Next=1 Close=2 iterator=*runtime.validatingTableIterator)
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.01s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	2.519s
+FAIL	github.com/jilieryuyi/go-m/runtime	4.086s
 FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestTaskResultPaginationAcrossStores/file$' -count=1 -v -timeout=180s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestWALRetentionIntentV1RetriesPublishedPhaseAfterDirectorySyncFailure$' -count=1 -v -timeout=120s =====
+=== RUN   TestWALRetentionIntentV1RetriesPublishedPhaseAfterDirectorySyncFailure
+--- PASS: TestWALRetentionIntentV1RetriesPublishedPhaseAfterDirectorySyncFailure (1.17s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	5.468s
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestTaskResultPaginationAcrossStores/file$' -count=1 -v -timeout=120s =====
 === RUN   TestTaskResultPaginationAcrossStores
 === RUN   TestTaskResultPaginationAcrossStores/file
---- PASS: TestTaskResultPaginationAcrossStores (5.62s)
-    --- PASS: TestTaskResultPaginationAcrossStores/file (5.26s)
+--- PASS: TestTaskResultPaginationAcrossStores (9.17s)
+    --- PASS: TestTaskResultPaginationAcrossStores/file (8.38s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	7.505s
+ok  	github.com/jilieryuyi/go-m/runtime	12.333s
 
 ===== exit 0 =====
 
@@ -238,6 +253,6 @@ ok  	github.com/jilieryuyi/go-m/runtime	7.505s
 === RUN   TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable
 --- PASS: TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	3.748s
+ok  	github.com/jilieryuyi/go-m/runtime	2.580s
 
 ===== exit 0 =====
