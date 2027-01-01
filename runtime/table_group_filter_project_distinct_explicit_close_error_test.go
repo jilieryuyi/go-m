@@ -1013,3 +1013,30 @@ func TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHand
 			child.closeAttemptedFromNext, child.skipChildCloseOnce)
 	}
 }
+
+
+func TestConsumeLocalGroupNextCloseHandoffRetiresPublicationButPreservesDescendant(t *testing.T) {
+	child := &validatingTableIterator{
+		closeAttemptedFromNext: true,
+		skipChildCloseOnce:     true,
+	}
+	group := &localGroupStreamingIterator{
+		inner:                              child,
+		descendantNextCloseHandoffPublished: true,
+	}
+
+	if !consumeLocalGroupNextCloseHandoff(group) {
+		t.Fatal("consumeLocalGroupNextCloseHandoff returned false for a published descendant handoff")
+	}
+	if group.closeAttemptedFromNext || group.descendantNextCloseHandoffPublished {
+		t.Fatalf("LocalGroup publication survived consumption: closeAttempted=%t descendantPublished=%t",
+			group.closeAttemptedFromNext, group.descendantNextCloseHandoffPublished)
+	}
+	if !child.closeAttemptedFromNext || !child.skipChildCloseOnce {
+		t.Fatalf("consumption erased descendant retry provenance: closeAttempted=%t skip=%t",
+			child.closeAttemptedFromNext, child.skipChildCloseOnce)
+	}
+	if consumeLocalGroupNextCloseHandoff(group) {
+		t.Fatal("consuming an already-retired LocalGroup handoff reported success")
+	}
+}
