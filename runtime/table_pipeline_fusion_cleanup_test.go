@@ -1039,12 +1039,14 @@ func TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets(t *testing.T) {
 				iterator := builder.build(source, predicate, stats)
 				defer iterator.Close()
 
-				// Predicate argument tuples are refunded at the committed decision boundary.
-				// Bound only the retained Distinct state: admit one key, but not the
-				// second key's additional hash-index/fallback reservation.
-				budget := int64(tableHashIndexBaseBytes) + 101
+				// Predicate argument tuples are refunded at the committed decision boundary,
+				// but their callback invocation still needs its temporary peak workspace.
+				// Include that transient 384-byte peak while leaving room for exactly one
+				// retained Distinct key, not the second key's growth reservation.
+				const predicateInvocationPeakBytes int64 = 384
+				budget := int64(tableHashIndexBaseBytes) + 101 + predicateInvocationPeakBytes
 				if keyKind == "fallback" {
-					budget = int64(tableHashIndexBaseBytes) + distinctFallbackEntryBytes
+					budget = int64(tableHashIndexBaseBytes) + distinctFallbackEntryBytes + predicateInvocationPeakBytes
 				}
 
 				first, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, budget))
