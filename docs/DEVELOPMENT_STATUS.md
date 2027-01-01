@@ -7791,3 +7791,20 @@ After the trace identifies the skipped owner boundary, run the five Expand tests
 - Tester `gofmt` completed with exit 0. No race/coverage/benchmark/fuzz results. No final Tester `git status`; worktree state unknown. No assistant-local checkout or Go validation.
 - Current remote branch at log upload: `main` HEAD `c81b4eef53cc206461f2677e10cdf4e6108474d1` (upload-only commit on top of docs HEAD `cfe1ab8`).
 - Next priority: independently resolve Group terminal-vs-Close channel classification and FillUp EOF Close replay without regressing the passing LocalGroup retry gates; then address Group completed-history retry preservation and the Hashable callback budget checkpoint.
+
+
+## 2027-01-01 — Latest Tester review and Group Close classification follow-up
+
+- Latest Tester artifact is root `debug.log`, blob `7a54734fc54c2f184297c3670c9da171727b85b0` (59,994 fetched characters / 384 lines), uploaded in commit `f2dcf1cbca726a33e59d824de65b6862c323379e`. Recursive Git Tree contains 5,313 entries and is not truncated; `debug.log` is the only root `debug*.log`.
+- Tester started with `git checkout .` and `git pull` (Already up to date). `go vet ./...` PASS, `go build ./...` PASS, and `go test ./... -timeout=300s` FAIL after Runtime took 300.924s. There are 30 distinct top-level Runtime failures in the full-suite section. A later bare `go vet` command fails with “no Go files in D:\\github\\go-m”; this is a command-directory issue, not a failure of `go vet ./...`.
+- Focused Group/FillUp classification gate: both tests FAIL. The LocalGroup EOF/Next-failure retry gate passes all five tests, including P10-2325/2326/2327 and both helper regressions. Group Close retry-history tests both FAIL. The log contains no race, coverage, benchmark, fuzz, or final `git status`; tester worktree cleanliness is unknown.
+- Other full-suite clusters remain ListValueSet structural/statistics; Record/Table/CSV budget and reservation ordering; NestedJoin right-outer lineage; typed lazy argument validation; EmbeddedDocument/type descriptors; MatchingRows preparation/growth; lazy projection allocations; Combine/Distinct semantics and retained-budget/context transfer; comparer checkpoint; and repeated Join cancellation/context handoff.
+- Production follow-up commits on `main`: `1a5b8e0c4e1b56253d4ff54824823a4a1c526e34` (`fix(runtime): classify completed LocalGroup close diagnostics`) adds semantic LocalGroup completed/pending Close channels to the exact child-Next error classification before treating a returned cause as a stable read error. `782816ab24b721be61a1ae324159ec9747513df1` (`fix(runtime): preserve Group retry diagnostics across handoff retirement`) excludes the independently retained completing-retry history from the published-handoff retirement subtraction. These two commits postdate the Tester log and are not yet validated by Go tests.
+- No assistant-local checkout or Go validation was run. The available assistant Go toolchain is 1.23.2 while `go.mod` requires Go 1.26. No claim of compile/test success is made for the two new commits.
+- Next focused Tester gate after pulling latest main:
+  ```bash
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+  go test ./runtime -run '^TestGroupClose(RetainsEarlierDiagnosticWhenRetryCompletesWithError|CachesChildRetryDiagnosticAcrossReservationRecovery)$' -count=1 -v -timeout=120s
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestConsumeLocalGroupNextCloseHandoffRetiresPublicationButPreservesDescendant|TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHandoff)$' -count=1 -v -timeout=180s
+  ```
+- FillUp's completed-Close replay remains a separate unresolved ownership-publication issue. Do not conflate it with the Group terminal-vs-Close classification fix or with the Group retry-history reconciliation.
