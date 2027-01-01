@@ -8034,3 +8034,13 @@ go vet ./...
 ```
 
 - For the repository test, capture the complete dump if it blocks again and compare the exact journal path, open flags, and operation with the prior `Stat` stall. For the WAL cleanup cancellation test, determine whether fixture `os.WriteFile` blocks again when isolated before changing production retirement code. Continue to fix deterministic Runtime assertion families one root cause at a time; never weaken assertions or bypass durability/identity checks.
+
+
+## Follow-up — 2027-01-02 (Windows focused filesystem retest)
+
+- Latest Tester upload: root `debug.log`, blob `90cab3d1a4305258b87c88041b444e5aee4b121a`, 2,343 bytes. Upload commit `45f6ab56b757606d74653e4e896b3a26f6dd52fb`; parent `1eb533c918f1d5d2f4432bbc26c595275bd09e63`. Recursive Git Tree is 5,314 entries and not truncated; the only root `debug*.log` is `debug.log`.
+- Tester pulled `55a541918..1eb533c91` (docs-only fast-forward); `git checkout .` updated zero paths. No final `git status` is present, so worktree cleanliness is unknown.
+- `go vet ./...` PASS. The previously blocked `TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink` now PASS (0.22s); its earlier timeout was in fixture `os.WriteFile`, not the tested cancellation/unlink path. `TestFileJoinAdaptiveDecisionRepositoryConcurrentAppendCompactAndSnapshot` PASS (17.42s), so the prior intermittent Windows `Stat`/`OpenFile` stall did not reproduce in this isolated run.
+- Four filesystem/concurrency regressions PASS: WAL retention executor across restarts (2.67s), Outbox exclusive claims across independent file stores (10.03s), process-local fence lock cancellation (0.06s), and concurrent transactional sink apply (0.63s).
+- This log contains no `go test ./...` or full `go test ./runtime` result. Do not infer full-suite health from the focused passes. No assistant-local checkout or Go commands were run; all validation above is Tester-provided. No race, coverage, fuzz, or benchmark result is present.
+- Next: run `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`, preserving complete logs. If the repository concurrency test stalls again, capture repeated isolated runs and the exact syscall/stack before changing lock scope or file protocol.
