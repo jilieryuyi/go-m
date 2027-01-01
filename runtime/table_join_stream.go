@@ -2424,6 +2424,16 @@ func (it *streamJoinIterator) Close() error {
 		// the whole wrapper as an apparently independent pending failure.
 		it.pendingChildErr = removeTableIteratorCloseCauseFromCleanupOnly(it.pendingChildErr, it.terminalErr)
 	}
+	// FillUp may complete its probe-source Close during Next and publish
+	// that exact cleanup diagnostic through the outer Join result. In this
+	// special EOF path terminalErrReportedToClose is intentionally false,
+	// but the completed-fill-up marker still proves closeErr was already
+	// reported. Retire only an exact match; preserve any independent Join or
+	// child cleanup history that was not part of the published result.
+	if it.completedFillUpCloseReported && it.closeErr != nil &&
+		sameTableIteratorCloseCauses(it.closedResultErr, it.closeErr) {
+		it.closeErr = nil
+	}
 	aggregate := aggregateTableIteratorClosedResult(closeTerminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
 	// The aggregate helper may normalize/flatten nested cleanup diagnostics.
 	// Preserve the public retryable-cleanup classification whenever this Join
