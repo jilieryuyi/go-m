@@ -1512,7 +1512,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if stableOperationErr != nil {
 			operationCloseErr = removeTableIteratorCloseCause(operationErr, stableOperationErr)
 		}
-		completedClose := tableIteratorCompletedCloseDiagnostic(it.inner)
+		completedClose = tableIteratorCompletedCloseDiagnostic(it.inner)
 		completedClose = removeTableIteratorCloseCause(completedClose, stableOperationErr)
 		// A child may expose the Close attempt that is currently failing
 		// through both its completed snapshot and its live attempt channel.
