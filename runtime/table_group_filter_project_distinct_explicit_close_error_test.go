@@ -989,3 +989,27 @@ func TestLocalGroupCloseRetainsChildWhenNilCloseStillPending(t *testing.T) {
 		t.Fatalf("retry did not settle child: calls=%d inner=%T", source.closeCalls, iterator.inner)
 	}
 }
+
+
+func TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHandoff(t *testing.T) {
+	child := &validatingTableIterator{
+		closeAttemptedFromNext: true,
+		skipChildCloseOnce:     true,
+	}
+	group := &localGroupStreamingIterator{
+		inner:                              child,
+		closeAttemptedFromNext:             true,
+		descendantNextCloseHandoffPublished: true,
+	}
+
+	clearTableIteratorCloseAttemptedFromNext(group)
+
+	if group.closeAttemptedFromNext || group.descendantNextCloseHandoffPublished {
+		t.Fatalf("LocalGroup handoff survived new explicit retry boundary: closeAttempted=%t descendantPublished=%t",
+			group.closeAttemptedFromNext, group.descendantNextCloseHandoffPublished)
+	}
+	if child.closeAttemptedFromNext || child.skipChildCloseOnce {
+		t.Fatalf("nested validator handoff survived new explicit retry boundary: closeAttempted=%t skip=%t",
+			child.closeAttemptedFromNext, child.skipChildCloseOnce)
+	}
+}
