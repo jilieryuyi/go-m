@@ -2731,9 +2731,11 @@ func (it *localGroupStreamingIterator) Close() error {
 			// the earlier concrete failure deliberately retained for that
 			// case; exclude it from handoff retirement so reconciling the
 			// retryable publication cannot erase the durable first failure.
-			retryablePublishedHandoff = removeTableIteratorRetryAttemptCause(
-				retryablePublishedHandoff, completedPriorChildRetryDiagnostic,
-			)
+			if !childOwnsRetryHistoryAtClose {
+				retryablePublishedHandoff = removeTableIteratorRetryAttemptCause(
+					retryablePublishedHandoff, completedPriorChildRetryDiagnostic,
+				)
+			}
 			it.closeErr = removeTableIteratorRetryAttemptCause(
 				it.closeErr, retryablePublishedHandoff,
 			)
@@ -2767,9 +2769,11 @@ func (it *localGroupStreamingIterator) Close() error {
 			retryablePublishedHandoff := removeTableIteratorRetryAttemptCause(
 				priorPublishedHandoffErr, priorCompletedChildDiagnostic,
 			)
-			retryablePublishedHandoff = removeTableIteratorRetryAttemptCause(
-				retryablePublishedHandoff, completedPriorChildRetryDiagnostic,
-			)
+			if !childOwnsRetryHistoryAtClose {
+				retryablePublishedHandoff = removeTableIteratorRetryAttemptCause(
+					retryablePublishedHandoff, completedPriorChildRetryDiagnostic,
+				)
+			}
 			it.closeErr = removeTableIteratorRetryAttemptCause(
 				it.closeErr, retryablePublishedHandoff,
 			)
