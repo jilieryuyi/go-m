@@ -23908,3 +23908,19 @@ Current priority: resolve the retained-child traversal defect in the Join → Di
 - Production commit `782816ab24b721be61a1ae324159ec9747513df1` updates LocalGroup retry reconciliation so the previously published handoff retirement excludes the independently preserved `completedPriorChildRetryDiagnostic`. This prevents a completing retry's second diagnostic from being retained while the same reconciliation removes the earlier concrete failure that must remain durable when both attempts report independent errors.
 - Both production changes were made through GitHub Contents API on `main`; they are remote file commits, not local-worktree commits. They have not yet been run through Go tests, gofmt, build, or vet. The current assistant toolchain is Go 1.23.2; project `go.mod` requires Go 1.26.
 - Preserve the already-passing five-test LocalGroup retry gate. Next verify the two new changes with the focused Group/FillUp classification and Group retry-history commands recorded in `docs/DEVELOPMENT_STATUS.md`, then separately trace FillUp → StreamJoin completed-Close publication. Do not combine the remaining FillUp replay, Group diagnostic history, and Join context-handoff issues into one patch.
+
+
+## Next validation — 2027-01-01 (after latest Tester log)
+
+- Latest Tester log `debug.log` (blob `976d0ca042d7e12c971ef5d51a468445b590cc8f`, 403 lines) confirms the Expand EOF five-test gate and LocalGroup five-test retry/handoff gate pass. Group/FillUp classification remains 0/2; Group retry-history tests remain failing. The full Runtime suite timed out at 304.716s after at least 30 top-level failures. Build and `go vet ./...` passed on Tester.
+- New remote fixes: `db3bea4ce92550088dd6f1392991a17e0a6af496` strips independently published Close causes from a child stable-terminal snapshot before LocalGroup records it as an operation failure, and repeats the completed-prior retry-history exclusion in the final handoff reconciliation pass. `008cdec5d1c10eac665421052b133c00be786da0` prevents StreamJoin from caching the already-published completed FillUp EOF Close event as a second explicit-Close diagnostic. Both were remote Contents API commits, read back, and are unverified by Go commands.
+- Preserve Expand EOF protections and the passing LocalGroup retry/handoff gate. Do not change budget accounting, API surface, or concurrency semantics as part of these cleanup fixes.
+- Run after pulling current `main`:
+  ```powershell
+  go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=180s
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+  go test ./runtime -run '^TestGroupClose(RetainsEarlierDiagnosticWhenRetryCompletesWithError|CachesChildRetryDiagnosticAcrossReservationRecovery)$' -count=1 -v -timeout=120s
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestConsumeLocalGroupNextCloseHandoffRetiresPublicationButPreservesDescendant|TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHandoff)$' -count=1 -v -timeout=180s
+  ```
+- If all focused gates pass, run `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`. Keep optimizer timeout and unrelated budget/type/lineage/Join-context failures as separate follow-up tracks.
+- No assistant-local Go test, gofmt, build, vet, race, coverage, fuzz, or benchmark was run. Require Tester evidence before marking these changes validated.
