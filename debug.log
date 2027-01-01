@@ -6,15 +6,16 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   258c9dd54..c1d25f45a  main       -> origin/main
-Updating 258c9dd54..c1d25f45a
+   f92b8ebe3..b16716ae5  main       -> origin/main
+Updating f92b8ebe3..b16716ae5
 Fast-forward
- docs/DEVELOPMENT_PLAN.md     | 15 +++++++++++++++
- docs/DEVELOPMENT_STATUS.md   | 12 ++++++++++++
- runtime/table_group_lazy.go  | 16 ++++++++++------
- runtime/table_iterator.go    |  3 +++
- runtime/table_join_stream.go | 24 ++++++++++++++----------
- 5 files changed, 54 insertions(+), 16 deletions(-)
+ docs/DEVELOPMENT_PLAN.md   |  9 +++++++++
+ docs/DEVELOPMENT_STATUS.md | 14 ++++++++++++++
+ 2 files changed, 23 insertions(+)
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go build ./... =====
 
 ===== exit 0 =====
 
@@ -26,58 +27,62 @@ ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
 panic: test timed out after 5m0s
 	running tests:
-		TestWALRotationStartupRecoveryV1ReplaysExistingTombstoneBeforeIntentCheck (0s)
+		TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineOnRenameFailureV1 (0s)
 
-goroutine 7518 [running]:
+goroutine 7441 [running]:
 testing.(*M).startAlarm.func1()
 	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
 created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0xc7db6836000, {0x7ff71a04ea3b?, 0x7ff71838f48e?}, 0x7ff71a0ae590)
+testing.(*T).Run(0x17e76d2b6000, {0x7ff63e7269a6?, 0x3b?}, 0x7ff63e76e300)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0xc7db6836000)
+testing.runTests.func1(0x17e76d2b6000)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0xc7db6836000, 0xc7db6779c58)
+testing.tRunner(0x17e76d2b6000, 0x17e76d23bc58)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff719eb0620, 0x1a}, {0x7ff719edf800, 0x22}, 0xc7db682e000, {0x7ff71b051840, 0x1a75, 0x1a75}, {0xc2c5f9c6e5c277a0, 0x45e3ae7329, ...})
+testing.runTests({0x7ff63e570620, 0x1a}, {0x7ff63e59f800, 0x22}, 0x17e76d2ae000, {0x7ff63f711840, 0x1a75, 0x1a75}, {0xc2c5fbac99b0dc2c, 0x45e8243691, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0xc7db6826000)
+testing.(*M).Run(0x17e76d2a6000)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
 main.main()
 	_testmain.go:14304 +0x9b
 
-goroutine 7607 [syscall]:
-syscall.syscalln(0x0?, 0x0?, {0xc7db6fe8eb8?, 0x5d?, 0x0?})
+goroutine 7414 [syscall]:
+syscall.syscalln(0x0?, 0x0?, {0x17e76d30d9e0?, 0x17e76d30da20?, 0x0?})
 	C:/Program Files/Go/src/runtime/syscall_windows.go:431 +0x4e
-syscall.SyscallN(0xc7db71f5440?, {0xc7db6fe8eb8?, 0xc7db7503740?, 0xffffffffffffffff?})
+syscall.SyscallN(0x7ff63e4ac080?, {0x17e76d30d9e0?, 0x17e76d30da68?, 0x10080?})
 	C:/Program Files/Go/src/syscall/dll_windows.go:99 +0x1e
-syscall.CreateDirectory(0xc7db71f5440?, 0x5e?)
-	C:/Program Files/Go/src/syscall/zsyscall_windows.go:490 +0x6e
-syscall.Mkdir({0xc7db71f5440?, 0xc7db6fe8fc0?}, 0x3?)
-	C:/Program Files/Go/src/syscall/syscall_windows.go:628 +0x45
-os.Mkdir.func1(...)
-	C:/Program Files/Go/src/os/file.go:330
-os.ignoringEINTR(...)
-	C:/Program Files/Go/src/os/file_posix.go:263
-os.Mkdir({0xc7db71f5440, 0x5e}, 0x1ff)
-	C:/Program Files/Go/src/os/file.go:329 +0xa5
-testing.(*common).makeTempDir(0xc7db718c800)
-	C:/Program Files/Go/src/testing/testing.go:1481 +0x2ee
-testing.(*common).TempDir(0xc7db718c800)
-	C:/Program Files/Go/src/testing/testing.go:1424 +0x29
-github.com/jilieryuyi/go-m/runtime.testWALRotationIntentV1(_, {_, _, _})
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_intent_v1_test.go:24 +0x9e
-github.com/jilieryuyi/go-m/runtime.committedTokenBoundRotationForCleanupTestV1(_, {_, _})
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_cleanup_v1_test.go:129 +0xd7
-github.com/jilieryuyi/go-m/runtime.TestWALRotationStartupRecoveryV1ReplaysExistingTombstoneBeforeIntentCheck(0xc7db718c800)
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_recover_v1_test.go:164 +0x9b
-testing.tRunner(0xc7db718c800, 0x7ff71a0ae590)
-	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+internal/syscall/windows.NtSetInformationFile(0x5f4, 0x10080?, 0x17e76dc10e04?, 0x4, 0x40)
+	C:/Program Files/Go/src/internal/syscall/windows/zsyscall_windows.go:581 +0xb5
+internal/syscall/windows.Deleteat(0x17e76d4c86c0?, {0x17e76dc10e04?, 0xa?}, 0x1)
+	C:/Program Files/Go/src/internal/syscall/windows/at_windows.go:293 +0x216
+os.removedirat(...)
+	C:/Program Files/Go/src/os/root_windows.go:357
+os.removeAllFrom(0x880, {0x17e76dc10e04, 0x3})
+	C:/Program Files/Go/src/os/removeall_at.go:156 +0x659
+os.removeAllFrom(0x858, {0x17e76d420250, 0x4a})
+	C:/Program Files/Go/src/os/removeall_at.go:123 +0x372
+os.removeAll({0x17e76d420240, 0x5a})
+	C:/Program Files/Go/src/os/removeall_at.go:56 +0x246
+os.RemoveAll(...)
+	C:/Program Files/Go/src/os/path.go:74
+testing.removeAll({0x17e76d420240, 0x5a})
+	C:/Program Files/Go/src/testing/testing.go:1503 +0x8b
+testing.(*common).makeTempDir.func1()
+	C:/Program Files/Go/src/testing/testing.go:1463 +0x2a
+testing.(*common).Cleanup.func1()
+	C:/Program Files/Go/src/testing/testing.go:1317 +0x109
+testing.(*common).runCleanup(0x17e76d41ca00, 0x17e76d480190?)
+	C:/Program Files/Go/src/testing/testing.go:1667 +0xea
+testing.tRunner.func2()
+	C:/Program Files/Go/src/testing/testing.go:2030 +0x25
+testing.tRunner(0x17e76d41ca00, 0x7ff63e76e300)
+	C:/Program Files/Go/src/testing/testing.go:2042 +0xed
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-FAIL	github.com/jilieryuyi/go-m/runtime	300.981s
+FAIL	github.com/jilieryuyi/go-m/runtime	302.388s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
@@ -88,7 +93,7 @@ FAIL
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -count=1 -timeout=300s =====
 panic: test timed out after 5m0s
 	running tests:
-		TestRecoverFileWALRotationV1CompletesPreparedIntent (2s)
+		TestRecoverFileWALRotationV1ReconcilesUncertainCASInsideRecovery (0s)
 
 goroutine 7589 [running]:
 testing.(*M).startAlarm.func1()
@@ -97,56 +102,54 @@ created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0x1bd470cb2000, {0x7ff648799e0b?, 0x7ff646baf48e?}, 0x7ff6488c9450)
+testing.(*T).Run(0x66030c32000, {0x7ff76fb3f7df?, 0x34?}, 0x7ff76fbd9490)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0x1bd470cb2000)
+testing.runTests.func1(0x66030c32000)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0x1bd470cb2000, 0x1bd470bebc58)
+testing.tRunner(0x66030c32000, 0x66030b61c58)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff6486d0620, 0x1a}, {0x7ff6486ff800, 0x22}, 0x1bd470caa000, {0x7ff649871840, 0x1a75, 0x1a75}, {0xc2c5fa301f487474, 0x45e0f00869, ...})
+testing.runTests({0x7ff76f9e0620, 0x1a}, {0x7ff76fa0f800, 0x22}, 0x66030c2a000, {0x7ff770b81840, 0x1a75, 0x1a75}, {0xc2c5fc1cc1b49f00, 0x45e56db729, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0x1bd470ca6000)
+testing.(*M).Run(0x66030c26000)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
 main.main()
 	_testmain.go:14304 +0x9b
 
-goroutine 7439 [syscall]:
-syscall.syscalln(0x0?, 0x0?, {0x1bd471494940?, 0x0?, 0x0?})
+goroutine 7588 [syscall]:
+syscall.syscalln(0x0?, 0x0?, {0x6603115ae40?, 0x6603115ae70?, 0x0?})
 	C:/Program Files/Go/src/runtime/syscall_windows.go:431 +0x4e
-syscall.SyscallN(0x0?, {0x1bd471494940?, 0x220000000000003?, 0x40?})
+syscall.SyscallN(0x7ff76de15ea5?, {0x6603115ae40?, 0x0?, 0x6603107c3c0?})
 	C:/Program Files/Go/src/syscall/dll_windows.go:99 +0x1e
-syscall.CloseHandle(0xb50)
-	C:/Program Files/Go/src/syscall/zsyscall_windows.go:482 +0x5b
-internal/poll.(*FD).destroy(0x1bd471ad66c0)
-	C:/Program Files/Go/src/internal/poll/fd_windows.go:526 +0x6f
-internal/poll.(*FD).decref(0x7ff646b02b99?)
-	C:/Program Files/Go/src/internal/poll/fd_mutex.go:213 +0x53
-internal/poll.(*FD).Close(0x1bd471ad66c0)
-	C:/Program Files/Go/src/internal/poll/fd_windows.go:545 +0x5e
-os.(*file).close(0x1bd471ad66c0)
-	C:/Program Files/Go/src/os/file_windows.go:178 +0x90
-os.(*File).Close(...)
-	C:/Program Files/Go/src/os/file_posix.go:24
-github.com/jilieryuyi/go-m/runtime.ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1({0x1bd4716a0cd0, 0x50}, {{0x1bd471ac3a50, 0x9}, {0x1bd471ac3a60, 0xd}, 0x15, 0x16, 0x2, 0x40, ...})
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_manifest_v1.go:812 +0x794
-github.com/jilieryuyi/go-m/runtime.recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1({0x7ff6488f8d28, 0x7ff6498e2da0}, 0x1bd470c8d880, {0x1bd470e1b810, 0x50}, {0x18165dd320a78256?})
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_recovery_v1.go:180 +0x27e9
-github.com/jilieryuyi/go-m/runtime.RecoverFileResourceRecoveryTaskConsumerWALRotationV1(...)
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_recovery_v1.go:31
-github.com/jilieryuyi/go-m/runtime.TestRecoverFileWALRotationV1CompletesPreparedIntent(0x1bd470c2b400)
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_recovery_v1_test.go:69 +0x15d
-testing.tRunner(0x1bd470c2b400, 0x7ff6488c9450)
+syscall.writeFile(0x8f0, {0x66031d422d0?, 0x2a, 0x66030b15b58?}, 0x7ff76f815440?, 0xa0c16da0?)
+	C:/Program Files/Go/src/syscall/zsyscall_windows.go:1180 +0xba
+syscall.WriteFile(...)
+	C:/Program Files/Go/src/syscall/syscall_windows.go:530
+internal/poll.(*FD).Write.func1(0x7ff770b77120?)
+	C:/Program Files/Go/src/internal/poll/fd_windows.go:860 +0x4a
+internal/poll.(*FD).execIO(0x66031d19a40, 0x77, 0x6603115b048)
+	C:/Program Files/Go/src/internal/poll/fd_windows.go:304 +0x2c9
+internal/poll.(*FD).Write(0x66031d19a40, {0x66031d422d0, 0x2a, 0x30})
+	C:/Program Files/Go/src/internal/poll/fd_windows.go:859 +0x2ba
+os.(*File).write(...)
+	C:/Program Files/Go/src/os/file_posix.go:47
+os.(*File).Write(0x66030c05938, {0x66031d422d0?, 0x2a, 0x6603100fc70?})
+	C:/Program Files/Go/src/os/file.go:215 +0x4e
+github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerWALManifestStoreV1).writeAtomic(0x66030db5d80, {0x1, 0x0, {0x7ff770bf2da0, 0x0, 0x0}, {0x0, 0x0}, {0x0, 0x0}, ...})
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_manifest_v1.go:674 +0x97b
+github.com/jilieryuyi/go-m/runtime.OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1({0x66031d3e540?, 0x2?})
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_manifest_v1.go:196 +0x5e5
+github.com/jilieryuyi/go-m/runtime.prepareInterruptedWALRotationV1(_, {_, _}, _)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_recovery_v1_test.go:18 +0xd2
+github.com/jilieryuyi/go-m/runtime.TestRecoverFileWALRotationV1ReconcilesUncertainCASInsideRecovery(0x66031867a00)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_recovery_v1_test.go:453 +0x67
+testing.tRunner(0x66031867a00, 0x7ff76fbd9490)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-FAIL	github.com/jilieryuyi/go-m/runtime	300.770s
+FAIL	github.com/jilieryuyi/go-m/runtime	302.078s
 FAIL
 
 ===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go build ./... =====
-
-===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 
@@ -156,26 +159,6 @@ FAIL
 no Go files in D:\github\go-m
 
 ===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=180s =====
-=== RUN   TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError
---- PASS: TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError (0.00s)
-=== RUN   TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals
---- PASS: TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals (0.00s)
-=== RUN   TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError
---- PASS: TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError (0.00s)
-=== RUN   TestExpandWrappersKeepNestedNextCleanupFailureRetryable
-=== RUN   TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table
-=== RUN   TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-table-over-expand-list
---- PASS: TestExpandWrappersKeepNestedNextCleanupFailureRetryable (0.00s)
-    --- PASS: TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table (0.00s)
-    --- PASS: TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-table-over-expand-list (0.00s)
-=== RUN   TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable
---- PASS: TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable (0.00s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	2.092s
-
-===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s =====
 === RUN   TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce
@@ -188,7 +171,7 @@ ok  	github.com/jilieryuyi/go-m/runtime	2.092s
     table_group_filter_project_distinct_close_error_test.go:68: source Close failure was misclassified as terminal read error: pipeline source close failed
 --- FAIL: TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	1.790s
+FAIL	github.com/jilieryuyi/go-m/runtime	1.744s
 FAIL
 
 ===== exit 1 =====
@@ -207,20 +190,20 @@ FAIL
 === RUN   TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery
 --- PASS: TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	1.719s
+FAIL	github.com/jilieryuyi/go-m/runtime	2.340s
 FAIL
 
 ===== exit 1 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestConsumeLocalGroupNextCloseHandoffRetiresPublicationButPreservesDescendant|TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHandoff)$' -count=1 -v -timeout=180s =====
 === RUN   TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF
-    table_group_filter_project_distinct_explicit_close_error_test.go:501: before EOF cleanup retry: source Next=2 Close=1 iterator=&runtime.validatingTableIterator{inner:(*runtime.filterThenProjectDistinctTableIterator)(0x3705b0212008), lastInnerNextType:"*runtime.filterThenProjectDistinctTableIterator", lastInnerNextErr:(*errors.joinError)(0x3705b01321c8), semanticLocalGroupAtNext:(*runtime.localGroupStreamingIterator)(0x3705b012a708), semanticLocalGroupAtTerminal:(*runtime.localGroupStreamingIterator)(nil), columns:[]runtime.TableColumn{runtime.TableColumn{Name:"region", TypeName:"text", Type:(*semantic.Type)(nil), Optional:false}}, columnIndexes:map[string]int(nil), indexReservation:(*runtime.retainedByteReservation)(nil), indexReleaseErr:error(nil), normalizeRows:false, index:1, closed:false, closeInProgress:false, closeAttemptedFromNext:false, closeErr:error(nil), completedCloseHandoffErr:error(nil), terminalErr:error(nil), terminalErrReportedToClose:false, completedCloseOnlyReportedToClose:false, pendingChildErr:error(nil), closedResultErr:error(nil), closedResultFromClose:false, closedResultIgnoresContext:false, skipChildCloseOnce:false, fusedCloseHandoffPublished:false, localGroupCloseHistoryMustReplay:false, pendingRow:runtime.Value{kind:0x0, logical:false, number:(*big.Rat)(nil), text:"", list:[]runtime.Value(nil), lazyList:[]*runtime.Thunk(nil), lazyFields:[]runtime.LazyRecordField(nil), listRange:(*runtime.numericListRange)(nil), listView:(*runtime.listViewData)(nil), listConcat:(*runtime.listConcatData)(nil), listZip:(*runtime.listZipData)(nil), listGenerator:(*runtime.listGeneratorData)(nil), record:[]runtime.RecordField(nil), recordIndex:map[string]int(nil), lazyRecordIndex:map[string]int(nil), function:runtime.Callable(nil), typeInfo:semantic.Type{Kind:0x0, Name:"", Item:(*semantic.Type)(nil), Fields:[]semantic.TypeField(nil), Open:false, Parameters:[]semantic.FunctionTypeParameter(nil), Return:(*semantic.Type)(nil), Row:(*semantic.Type)(nil)}, err:(*runtime.Error)(nil), table:(*runtime.Table)(nil), embeddedDocument:(*runtime.EmbeddedDocument)(nil), temporal:runtime.Temporal{kind:0x0, value:time.Time{wall:0x0, ext:0, loc:(*time.Location)(nil)}}, duration:runtime.Duration{seconds:(*big.Rat)(nil)}, declaredType:(*semantic.Type)(nil), metadata:(*runtime.Value)(nil)}, hasPendingRow:false, pendingRowNormalized:false, pendingRowReservation:(*runtime.retainedByteReservation)(nil), publishedRowReservation:(*runtime.retainedByteReservation)(nil), returnedRowReservation:(*runtime.retainedByteReservation)(nil), pendingRowReleaseErr:error(nil), schemaReservationTransferRejected:false}
+    table_group_filter_project_distinct_explicit_close_error_test.go:501: before EOF cleanup retry: source Next=2 Close=1 iterator=&runtime.validatingTableIterator{inner:(*runtime.filterThenProjectDistinctTableIterator)(0x2cdee9548008), lastInnerNextType:"*runtime.filterThenProjectDistinctTableIterator", lastInnerNextErr:(*errors.joinError)(0x2cdee92a81f8), semanticLocalGroupAtNext:(*runtime.localGroupStreamingIterator)(0x2cdee93fc708), semanticLocalGroupAtTerminal:(*runtime.localGroupStreamingIterator)(nil), columns:[]runtime.TableColumn{runtime.TableColumn{Name:"region", TypeName:"text", Type:(*semantic.Type)(nil), Optional:false}}, columnIndexes:map[string]int(nil), indexReservation:(*runtime.retainedByteReservation)(nil), indexReleaseErr:error(nil), normalizeRows:false, index:1, closed:false, closeInProgress:false, closeAttemptedFromNext:false, closeErr:error(nil), completedCloseHandoffErr:error(nil), terminalErr:error(nil), terminalErrReportedToClose:false, completedCloseOnlyReportedToClose:false, pendingChildErr:error(nil), closedResultErr:error(nil), closedResultFromClose:false, closedResultIgnoresContext:false, skipChildCloseOnce:false, fusedCloseHandoffPublished:false, localGroupCloseHistoryMustReplay:false, pendingRow:runtime.Value{kind:0x0, logical:false, number:(*big.Rat)(nil), text:"", list:[]runtime.Value(nil), lazyList:[]*runtime.Thunk(nil), lazyFields:[]runtime.LazyRecordField(nil), listRange:(*runtime.numericListRange)(nil), listView:(*runtime.listViewData)(nil), listConcat:(*runtime.listConcatData)(nil), listZip:(*runtime.listZipData)(nil), listGenerator:(*runtime.listGeneratorData)(nil), record:[]runtime.RecordField(nil), recordIndex:map[string]int(nil), lazyRecordIndex:map[string]int(nil), function:runtime.Callable(nil), typeInfo:semantic.Type{Kind:0x0, Name:"", Item:(*semantic.Type)(nil), Fields:[]semantic.TypeField(nil), Open:false, Parameters:[]semantic.FunctionTypeParameter(nil), Return:(*semantic.Type)(nil), Row:(*semantic.Type)(nil)}, err:(*runtime.Error)(nil), table:(*runtime.Table)(nil), embeddedDocument:(*runtime.EmbeddedDocument)(nil), temporal:runtime.Temporal{kind:0x0, value:time.Time{wall:0x0, ext:0, loc:(*time.Location)(nil)}}, duration:runtime.Duration{seconds:(*big.Rat)(nil)}, declaredType:(*semantic.Type)(nil), metadata:(*runtime.Value)(nil)}, hasPendingRow:false, pendingRowNormalized:false, pendingRowReservation:(*runtime.retainedByteReservation)(nil), publishedRowReservation:(*runtime.retainedByteReservation)(nil), returnedRowReservation:(*runtime.retainedByteReservation)(nil), pendingRowReleaseErr:error(nil), schemaReservationTransferRejected:false}
 --- PASS: TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF (0.00s)
 === RUN   TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF
-    table_group_filter_project_distinct_explicit_close_error_test.go:599: before second EOF Close: source Next=2 Close=1 iterator=&runtime.validatingTableIterator{inner:(*runtime.filterThenProjectDistinctTableIterator)(0x3705b0212a88), lastInnerNextType:"*runtime.filterThenProjectDistinctTableIterator", lastInnerNextErr:(*errors.joinError)(0x3705b0132fc0), semanticLocalGroupAtNext:(*runtime.localGroupStreamingIterator)(0x3705b012ae08), semanticLocalGroupAtTerminal:(*runtime.localGroupStreamingIterator)(nil), columns:[]runtime.TableColumn{runtime.TableColumn{Name:"region", TypeName:"text", Type:(*semantic.Type)(nil), Optional:false}}, columnIndexes:map[string]int(nil), indexReservation:(*runtime.retainedByteReservation)(nil), indexReleaseErr:error(nil), normalizeRows:false, index:1, closed:false, closeInProgress:false, closeAttemptedFromNext:false, closeErr:error(nil), completedCloseHandoffErr:error(nil), terminalErr:error(nil), terminalErrReportedToClose:false, completedCloseOnlyReportedToClose:false, pendingChildErr:error(nil), closedResultErr:error(nil), closedResultFromClose:false, closedResultIgnoresContext:false, skipChildCloseOnce:false, fusedCloseHandoffPublished:false, localGroupCloseHistoryMustReplay:false, pendingRow:runtime.Value{kind:0x0, logical:false, number:(*big.Rat)(nil), text:"", list:[]runtime.Value(nil), lazyList:[]*runtime.Thunk(nil), lazyFields:[]runtime.LazyRecordField(nil), listRange:(*runtime.numericListRange)(nil), listView:(*runtime.listViewData)(nil), listConcat:(*runtime.listConcatData)(nil), listZip:(*runtime.listZipData)(nil), listGenerator:(*runtime.listGeneratorData)(nil), record:[]runtime.RecordField(nil), recordIndex:map[string]int(nil), lazyRecordIndex:map[string]int(nil), function:runtime.Callable(nil), typeInfo:semantic.Type{Kind:0x0, Name:"", Item:(*semantic.Type)(nil), Fields:[]semantic.TypeField(nil), Open:false, Parameters:[]semantic.FunctionTypeParameter(nil), Return:(*semantic.Type)(nil), Row:(*semantic.Type)(nil)}, err:(*runtime.Error)(nil), table:(*runtime.Table)(nil), embeddedDocument:(*runtime.EmbeddedDocument)(nil), temporal:runtime.Temporal{kind:0x0, value:time.Time{wall:0x0, ext:0, loc:(*time.Location)(nil)}}, duration:runtime.Duration{seconds:(*big.Rat)(nil)}, declaredType:(*semantic.Type)(nil), metadata:(*runtime.Value)(nil)}, hasPendingRow:false, pendingRowNormalized:false, pendingRowReservation:(*runtime.retainedByteReservation)(nil), publishedRowReservation:(*runtime.retainedByteReservation)(nil), returnedRowReservation:(*runtime.retainedByteReservation)(nil), pendingRowReleaseErr:error(nil), schemaReservationTransferRejected:false}
+    table_group_filter_project_distinct_explicit_close_error_test.go:599: before second EOF Close: source Next=2 Close=1 iterator=&runtime.validatingTableIterator{inner:(*runtime.filterThenProjectDistinctTableIterator)(0x2cdee9548a88), lastInnerNextType:"*runtime.filterThenProjectDistinctTableIterator", lastInnerNextErr:(*errors.joinError)(0x2cdee92a8ff0), semanticLocalGroupAtNext:(*runtime.localGroupStreamingIterator)(0x2cdee93fce08), semanticLocalGroupAtTerminal:(*runtime.localGroupStreamingIterator)(nil), columns:[]runtime.TableColumn{runtime.TableColumn{Name:"region", TypeName:"text", Type:(*semantic.Type)(nil), Optional:false}}, columnIndexes:map[string]int(nil), indexReservation:(*runtime.retainedByteReservation)(nil), indexReleaseErr:error(nil), normalizeRows:false, index:1, closed:false, closeInProgress:false, closeAttemptedFromNext:false, closeErr:error(nil), completedCloseHandoffErr:error(nil), terminalErr:error(nil), terminalErrReportedToClose:false, completedCloseOnlyReportedToClose:false, pendingChildErr:error(nil), closedResultErr:error(nil), closedResultFromClose:false, closedResultIgnoresContext:false, skipChildCloseOnce:false, fusedCloseHandoffPublished:false, localGroupCloseHistoryMustReplay:false, pendingRow:runtime.Value{kind:0x0, logical:false, number:(*big.Rat)(nil), text:"", list:[]runtime.Value(nil), lazyList:[]*runtime.Thunk(nil), lazyFields:[]runtime.LazyRecordField(nil), listRange:(*runtime.numericListRange)(nil), listView:(*runtime.listViewData)(nil), listConcat:(*runtime.listConcatData)(nil), listZip:(*runtime.listZipData)(nil), listGenerator:(*runtime.listGeneratorData)(nil), record:[]runtime.RecordField(nil), recordIndex:map[string]int(nil), lazyRecordIndex:map[string]int(nil), function:runtime.Callable(nil), typeInfo:semantic.Type{Kind:0x0, Name:"", Item:(*semantic.Type)(nil), Fields:[]semantic.TypeField(nil), Open:false, Parameters:[]semantic.FunctionTypeParameter(nil), Return:(*semantic.Type)(nil), Row:(*semantic.Type)(nil)}, err:(*runtime.Error)(nil), table:(*runtime.Table)(nil), embeddedDocument:(*runtime.EmbeddedDocument)(nil), temporal:runtime.Temporal{kind:0x0, value:time.Time{wall:0x0, ext:0, loc:(*time.Location)(nil)}}, duration:runtime.Duration{seconds:(*big.Rat)(nil)}, declaredType:(*semantic.Type)(nil), metadata:(*runtime.Value)(nil)}, hasPendingRow:false, pendingRowNormalized:false, pendingRowReservation:(*runtime.retainedByteReservation)(nil), publishedRowReservation:(*runtime.retainedByteReservation)(nil), returnedRowReservation:(*runtime.retainedByteReservation)(nil), pendingRowReleaseErr:error(nil), schemaReservationTransferRejected:false}
     table_group_filter_project_distinct_explicit_close_error_test.go:601: after second EOF Close: source Next=2 Close=2 err=P10-2326 EOF pipeline cleanup remains pending
         table retained resource cleanup failed: child cleanup remains pending
-        P10-2326 EOF pipeline cleanup remains pending iterator=&runtime.validatingTableIterator{inner:(*runtime.filterThenProjectDistinctTableIterator)(0x3705b0212a88), lastInnerNextType:"*runtime.filterThenProjectDistinctTableIterator", lastInnerNextErr:(*errors.joinError)(0x3705b0132fc0), semanticLocalGroupAtNext:(*runtime.localGroupStreamingIterator)(0x3705b012ae08), semanticLocalGroupAtTerminal:(*runtime.localGroupStreamingIterator)(nil), columns:[]runtime.TableColumn(nil), columnIndexes:map[string]int(nil), indexReservation:(*runtime.retainedByteReservation)(nil), indexReleaseErr:error(nil), normalizeRows:false, index:1, closed:true, closeInProgress:false, closeAttemptedFromNext:false, closeErr:error(nil), completedCloseHandoffErr:error(nil), terminalErr:error(nil), terminalErrReportedToClose:false, completedCloseOnlyReportedToClose:false, pendingChildErr:(*errors.joinError)(0x3705b0133c68), closedResultErr:(*errors.joinError)(0x3705b0133d28), closedResultFromClose:true, closedResultIgnoresContext:false, skipChildCloseOnce:false, fusedCloseHandoffPublished:false, localGroupCloseHistoryMustReplay:false, pendingRow:runtime.Value{kind:0x0, logical:false, number:(*big.Rat)(nil), text:"", list:[]runtime.Value(nil), lazyList:[]*runtime.Thunk(nil), lazyFields:[]runtime.LazyRecordField(nil), listRange:(*runtime.numericListRange)(nil), listView:(*runtime.listViewData)(nil), listConcat:(*runtime.listConcatData)(nil), listZip:(*runtime.listZipData)(nil), listGenerator:(*runtime.listGeneratorData)(nil), record:[]runtime.RecordField(nil), recordIndex:map[string]int(nil), lazyRecordIndex:map[string]int(nil), function:runtime.Callable(nil), typeInfo:semantic.Type{Kind:0x0, Name:"", Item:(*semantic.Type)(nil), Fields:[]semantic.TypeField(nil), Open:false, Parameters:[]semantic.FunctionTypeParameter(nil), Return:(*semantic.Type)(nil), Row:(*semantic.Type)(nil)}, err:(*runtime.Error)(nil), table:(*runtime.Table)(nil), embeddedDocument:(*runtime.EmbeddedDocument)(nil), temporal:runtime.Temporal{kind:0x0, value:time.Time{wall:0x0, ext:0, loc:(*time.Location)(nil)}}, duration:runtime.Duration{seconds:(*big.Rat)(nil)}, declaredType:(*semantic.Type)(nil), metadata:(*runtime.Value)(nil)}, hasPendingRow:false, pendingRowNormalized:false, pendingRowReservation:(*runtime.retainedByteReservation)(nil), publishedRowReservation:(*runtime.retainedByteReservation)(nil), returnedRowReservation:(*runtime.retainedByteReservation)(nil), pendingRowReleaseErr:error(nil), schemaReservationTransferRejected:false}
+        P10-2326 EOF pipeline cleanup remains pending iterator=&runtime.validatingTableIterator{inner:(*runtime.filterThenProjectDistinctTableIterator)(0x2cdee9548a88), lastInnerNextType:"*runtime.filterThenProjectDistinctTableIterator", lastInnerNextErr:(*errors.joinError)(0x2cdee92a8ff0), semanticLocalGroupAtNext:(*runtime.localGroupStreamingIterator)(0x2cdee93fce08), semanticLocalGroupAtTerminal:(*runtime.localGroupStreamingIterator)(nil), columns:[]runtime.TableColumn(nil), columnIndexes:map[string]int(nil), indexReservation:(*runtime.retainedByteReservation)(nil), indexReleaseErr:error(nil), normalizeRows:false, index:1, closed:true, closeInProgress:false, closeAttemptedFromNext:false, closeErr:error(nil), completedCloseHandoffErr:error(nil), terminalErr:error(nil), terminalErrReportedToClose:false, completedCloseOnlyReportedToClose:false, pendingChildErr:(*errors.joinError)(0x2cdee92a9c98), closedResultErr:(*errors.joinError)(0x2cdee92a9d58), closedResultFromClose:true, closedResultIgnoresContext:false, skipChildCloseOnce:false, fusedCloseHandoffPublished:false, localGroupCloseHistoryMustReplay:false, pendingRow:runtime.Value{kind:0x0, logical:false, number:(*big.Rat)(nil), text:"", list:[]runtime.Value(nil), lazyList:[]*runtime.Thunk(nil), lazyFields:[]runtime.LazyRecordField(nil), listRange:(*runtime.numericListRange)(nil), listView:(*runtime.listViewData)(nil), listConcat:(*runtime.listConcatData)(nil), listZip:(*runtime.listZipData)(nil), listGenerator:(*runtime.listGeneratorData)(nil), record:[]runtime.RecordField(nil), recordIndex:map[string]int(nil), lazyRecordIndex:map[string]int(nil), function:runtime.Callable(nil), typeInfo:semantic.Type{Kind:0x0, Name:"", Item:(*semantic.Type)(nil), Fields:[]semantic.TypeField(nil), Open:false, Parameters:[]semantic.FunctionTypeParameter(nil), Return:(*semantic.Type)(nil), Row:(*semantic.Type)(nil)}, err:(*runtime.Error)(nil), table:(*runtime.Table)(nil), embeddedDocument:(*runtime.EmbeddedDocument)(nil), temporal:runtime.Temporal{kind:0x0, value:time.Time{wall:0x0, ext:0, loc:(*time.Location)(nil)}}, duration:runtime.Duration{seconds:(*big.Rat)(nil)}, declaredType:(*semantic.Type)(nil), metadata:(*runtime.Value)(nil)}, hasPendingRow:false, pendingRowNormalized:false, pendingRowReservation:(*runtime.retainedByteReservation)(nil), publishedRowReservation:(*runtime.retainedByteReservation)(nil), returnedRowReservation:(*runtime.retainedByteReservation)(nil), pendingRowReleaseErr:error(nil), schemaReservationTransferRejected:false}
 --- PASS: TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF (0.00s)
 === RUN   TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure
     table_group_filter_project_distinct_explicit_close_error_test.go:705: P10-2327 source Close entry 1 owners: root closed=false skip=false attempted=false inner=*runtime.filterThenProjectDistinctTableIterator; fused closed=false skip=false attempted=true closeFromNext=false inner=*runtime.deferredTableIterator; group closed=false descendantPublished=false closeFromNext=false attempted=false inner=*runtime.validatingTableIterator childAttempted=true childPending=true childStateErr=<nil>; nestedValidator=true
@@ -230,20 +213,20 @@ FAIL
         table retained resource cleanup failed: child cleanup remains pending
         table retained resource cleanup failed: child cleanup remains pending source Next=1 Close=1 root=*runtime.validatingTableIterator
     table_group_filter_project_distinct_explicit_close_error_test.go:723: P10-2327 source Close call 1 stack:
-        goroutine 20 [running]:
+        goroutine 8 [running]:
         runtime/debug.Stack()
         	C:/Program Files/Go/src/runtime/debug/stack.go:26 +0x5e
-        github.com/jilieryuyi/go-m/runtime.(*p2327NextFailureCleanupSource).Close(0x3705b0125100)
+        github.com/jilieryuyi/go-m/runtime.(*p2327NextFailureCleanupSource).Close(0x2cdee93e5180)
         	D:/github/go-m/runtime/table_group_filter_project_distinct_explicit_close_error_test.go:640 +0x25
-        github.com/jilieryuyi/go-m/runtime.invokeTableIteratorClose({0x7ff7f4804cb0?, 0x3705b0125100?})
+        github.com/jilieryuyi/go-m/runtime.invokeTableIteratorClose({0x7ff7dcf64cb0?, 0x2cdee93e5180?})
         	D:/github/go-m/runtime/table_iterator.go:8832 +0x62
-        github.com/jilieryuyi/go-m/runtime.closeTableIteratorOnceAttempt(0x3705b026c008, 0x3705b026c098)
+        github.com/jilieryuyi/go-m/runtime.closeTableIteratorOnceAttempt(0x2cdee9556008, 0x2cdee9556098)
         	D:/github/go-m/runtime/table_iterator.go:1989 +0xe7
-        github.com/jilieryuyi/go-m/runtime.closeTableIteratorOnceAttemptWithNestedStats(0x3705b026c008, 0x3705b026c098)
+        github.com/jilieryuyi/go-m/runtime.closeTableIteratorOnceAttemptWithNestedStats(0x2cdee9556008, 0x2cdee9556098)
         	D:/github/go-m/runtime/table_iterator.go:2099 +0x3e
-        github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Close(0x3705b026c008)
+        github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Close(0x2cdee9556008)
         	D:/github/go-m/runtime/table_iterator.go:4889 +0x105a
-        github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).finish(0x3705b026c008, {0x7ff7f4800ff8, 0x3705b0205140})
+        github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).finish(0x2cdee9556008, {0x7ff7dcf60ff8, 0x2cdee95431a0})
         	D:/github/go-m/runtime/table_iterator.go:3041 +0x2432
         github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).next(_, _, _, _, _)
         	D:/github/go-m/runtime/table_iterator.go:3407 +0x345c
@@ -255,7 +238,7 @@ FAIL
         	D:/github/go-m/runtime/table_iterator.go:8687 +0x1b3
         github.com/jilieryuyi/go-m/runtime.invokeTableIteratorNextOwned({_, _}, _)
         	D:/github/go-m/runtime/table_iterator.go:8692 +0xe5
-        github.com/jilieryuyi/go-m/runtime.(*localGroupStreamingIterator).pullCandidate(0x3705b012b508, 0x3705b0141100)
+        github.com/jilieryuyi/go-m/runtime.(*localGroupStreamingIterator).pullCandidate(0x2cdee93fd508, 0x2cdee9507100)
         	D:/github/go-m/runtime/table_group_lazy.go:1028 +0x85
         github.com/jilieryuyi/go-m/runtime.(*localGroupStreamingIterator).Next(_, _)
         	D:/github/go-m/runtime/table_group_lazy.go:1671 +0x854
@@ -299,9 +282,9 @@ FAIL
         	D:/github/go-m/runtime/table_iterator.go:3281 +0x845
         github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Next(_, _)
         	D:/github/go-m/runtime/table_iterator.go:3132 +0x7f
-        github.com/jilieryuyi/go-m/runtime.TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(0x3705b0174600)
+        github.com/jilieryuyi/go-m/runtime.TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(0x2cdee92a0800)
         	D:/github/go-m/runtime/table_group_filter_project_distinct_explicit_close_error_test.go:718 +0x64c
-        testing.tRunner(0x3705b0174600, 0x7ff7f47d47e0)
+        testing.tRunner(0x2cdee92a0800, 0x7ff7dcf347e0)
         	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
         created by testing.(*T).Run in goroutine 1
         	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
@@ -332,13 +315,33 @@ FAIL
     table_group_filter_project_distinct_explicit_close_error_test.go:712: P10-2327 source Close entry 2 nested validator: closed=true skip=false attempted=false inner=*runtime.p2327NextFailureCleanupSource closeErr=<nil> pendingErr=P10-2327 pipeline cleanup remains pending
     table_group_filter_project_distinct_explicit_close_error_test.go:879: after retry Close: source Next=1 Close=2 err=<nil> iterator=*runtime.validatingTableIterator
     table_group_filter_project_distinct_explicit_close_error_test.go:881: P10-2327 retry root: closed=true terminal=P10-2327 pipeline source read failure close=<nil> pending=<nil> skip=false attemptedFromNext=false fusedPublished=false child=<nil>
-    table_group_filter_project_distinct_explicit_close_error_test.go:887: P10-2327 retained semantic LocalGroup after retry: ptr=0x3705b012b508 closed=true done=false terminal=P10-2327 pipeline source read failure close=<nil> completedChild=<nil> completedEquality=<nil> pending=<nil> pendingHandoff=<nil> inner=<nil> childAttempt=<nil> childCompleted=<nil> cleanupPending=false cleanupStateErr=<nil>
+    table_group_filter_project_distinct_explicit_close_error_test.go:887: P10-2327 retained semantic LocalGroup after retry: ptr=0x2cdee93fd508 closed=true done=false terminal=P10-2327 pipeline source read failure close=<nil> completedChild=<nil> completedEquality=<nil> pending=<nil> pendingHandoff=<nil> inner=<nil> childAttempt=<nil> childCompleted=<nil> cleanupPending=false cleanupStateErr=<nil>
 --- PASS: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
 === RUN   TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHandoff
 --- PASS: TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHandoff (0.00s)
 === RUN   TestConsumeLocalGroupNextCloseHandoffRetiresPublicationButPreservesDescendant
 --- PASS: TestConsumeLocalGroupNextCloseHandoffRetiresPublicationButPreservesDescendant (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	1.648s
+ok  	github.com/jilieryuyi/go-m/runtime	1.225s
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=180s =====
+=== RUN   TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError
+--- PASS: TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError (0.00s)
+=== RUN   TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals
+--- PASS: TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals (0.00s)
+=== RUN   TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError
+--- PASS: TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError (0.00s)
+=== RUN   TestExpandWrappersKeepNestedNextCleanupFailureRetryable
+=== RUN   TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table
+=== RUN   TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-table-over-expand-list
+--- PASS: TestExpandWrappersKeepNestedNextCleanupFailureRetryable (0.00s)
+    --- PASS: TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table (0.00s)
+    --- PASS: TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-table-over-expand-list (0.00s)
+=== RUN   TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable
+--- PASS: TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable (0.00s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	1.406s
 
 ===== exit 0 =====
