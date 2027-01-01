@@ -7779,3 +7779,15 @@ After the trace identifies the skipped owner boundary, run the five Expand tests
 - No local checkout or assistant-executed Go command/gofmt was available. The latest Tester log predates `01d115d`. Worktree cleanliness remains unknown (no final `git status` in log).
 - Next validation command after pulling latest main:
   `go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestConsumeLocalGroupNextCloseHandoffRetiresPublicationButPreservesDescendant|TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHandoff)$' -count=1 -v -timeout=180s`.
+
+
+## Latest Tester status — 2027-01-01 (after `f49cbaaf` compile fix)
+
+- Latest Tester artifact is root `debug.log` (blob `b6437eb06b34b95c0c7ea311a3219dbba9531318`, 87,568 bytes; 87,344 fetched characters), uploaded in commit `c81b4eef53cc206461f2677e10cdf4e6108474d1`. Full Git Tree: 5,313 entries, not truncated; only root debug log is `debug.log`.
+- Tester pulled through `cfe1ab847`, including `f49cbaaf`. `go vet ./...` PASS; `go build ./...` PASS. This confirms the previous duplicate-`:=` compile blocker is fixed at build time.
+- `go test ./... -timeout=300s` FAIL and full Runtime suite FAIL with 33 distinct top-level Runtime failures. Focused Group/FillUp close classification tests both FAIL. Focused LocalGroup retry/handoff gate PASS (5/5). Fused Distinct gate: Hashable 2/2 FAIL; Fallback 2/2 PASS. Two additional Group Close completed-history retry tests FAIL.
+- Group failure detail: source Close error is still cached as validator terminal operation error. FillUp failure detail: EOF Next already published the completed FillUp source Close error, but explicit Join.Close reports the same diagnostic again; completed marker is true, while the exact-match retirement condition did not clear the Join's cached error.
+- Other full-suite failures include ListValueSet; Record/Table/CSV budget accounting; NestedJoin lineage; EmbeddedDocument/type descriptors; MatchingRows; lazy projections; Combine/Distinct semantics and context accounting; comparer budget handoff; Join cancellation/context ownership transfer; and fused plan contract. See the corresponding detailed Tester log for individual assertions.
+- Tester `gofmt` completed with exit 0. No race/coverage/benchmark/fuzz results. No final Tester `git status`; worktree state unknown. No assistant-local checkout or Go validation.
+- Current remote branch at log upload: `main` HEAD `c81b4eef53cc206461f2677e10cdf4e6108474d1` (upload-only commit on top of docs HEAD `cfe1ab8`).
+- Next priority: independently resolve Group terminal-vs-Close channel classification and FillUp EOF Close replay without regressing the passing LocalGroup retry gates; then address Group completed-history retry preservation and the Hashable callback budget checkpoint.
