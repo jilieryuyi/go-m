@@ -2704,14 +2704,23 @@ func (it *localGroupStreamingIterator) Close() error {
 			it.retiredCloseHandoffErr = appendTableIteratorCloseError(
 				it.retiredCloseHandoffErr, priorPublishedHandoffErr,
 			)
-			// Retire only the child's attempt-local snapshot and synthetic
-			// handoff markers from the durable cache. The published aggregate
-			// can also contain a permanent leaf Close diagnostic that was
-			// deliberately preserved when ownership completed; subtracting the
-			// whole handoff here would erase that history after the retry.
-			// GroupLazy reconciles its first failed Close and completing
-			// retry into its own completed-history channel. Do not subtract that
-			// same first failure again from LocalGroup's durable copy.
+			// A published handoff can mix the retryable child-Close attempt
+			// with independently completed leaf history. Reconcile the former
+			// from the parent's durable cache now that the child has detached,
+			// then restore the pre-retry completed snapshot below. This also
+			// covers validating children whose own retry accessor has already
+			// cleared its pending channel before LocalGroup observes detachment.
+			retryablePublishedHandoff := removeTableIteratorRetryAttemptCause(
+				priorPublishedHandoffErr, priorCompletedChildDiagnostic,
+			)
+			it.closeErr = removeTableIteratorRetryAttemptCause(
+				it.closeErr, retryablePublishedHandoff,
+			)
+			it.completedChildCloseErr = removeTableIteratorRetryAttemptCause(
+				it.completedChildCloseErr, retryablePublishedHandoff,
+			)
+			// Keep the existing child-owner reconciliation for attempt causes
+			// not represented in the published parent handoff.
 			if !childOwnsRetryHistoryAtClose {
 				it.closeErr = removeTableIteratorRetryAttemptCause(
 					it.closeErr, priorPendingAttemptDiagnostic,
