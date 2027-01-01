@@ -24112,3 +24112,24 @@ go vet ./...
 ```
 
 - If either filesystem-focused test hangs alone, capture the complete goroutine dump and the exact lock/temp paths; inspect whether the OS call itself remains blocked, whether the directory already exists, and whether all same-path callers share the same process gate. Keep the two timeout paths separate. Then fix deterministic Runtime assertion clusters one root cause at a time; do not relax assertions or release retained resources early.
+
+
+## Follow-up — 2027-01-02 (Tester log at 55a5419)
+
+- Latest Tester upload is root `debug.log`, blob `1c41ebf60d8aef74c7fb5f31ec961614623dc937`, 33,490 bytes / 384 lines. Recursive Git Tree has 5,314 entries, `truncated=false`; this remains the only root `debug*.log`. Upload commit `55a541918314313bcb60099bd2edc6df1b8d9b8e` follows `f72d15f1c046050c0321652d9ba6387989f243a0`. Tester `git checkout .` updated 0 paths; `git pull` fast-forwarded the docs-only commits to `f72d15f1`. No final `git status` was recorded, so worktree cleanliness is unknown.
+- `go vet ./...` passed (exit 0).
+- The two previous isolated Windows filesystem tests now pass: `TestWALRetentionExecutorV1RunsTwoAnchoredFileBackedRoundsAcrossRestarts` (3.70s) and `TestFileTransactionalSinkConcurrentApplyHasOnePhysicalWrite` (1.92s). Both fence-lock regression tests also pass: `TestOutboxClaimsAreExclusiveAcrossIndependentFileStoreInstances` (9.88s) and `TestFenceFileLockWaitHonorsContextWithinProcess` (0.07s). These isolated passes do not prove the full-suite filesystem stalls are fixed.
+- `go test ./... -timeout=300s` still fails after 300.736s with the existing 23 top-level Runtime assertion failures (including projection subtests): List Set duplicate/index statistics; Record and Table byte-budget reservation/retention; NestedJoin lineage; typed lazy and embedded-document type handling; MatchingRows allocation-before-demand; lazy projection budget; Combine/Distinct transfer and plan semantics; FillUp/Group/Distinct close-error classification and retry. The timeout recurs in `TestFileJoinAdaptiveDecisionRepositoryConcurrentAppendCompactAndSnapshot`: Snapshot and CompactWithPolicy wait on the repository mutex while Append is blocked inside Windows `CreateFile` via `os.OpenFile` in `openJoinAdaptiveDecisionJournalFile` (`table_join_adaptive_decision_file_repository.go:607`). This is the same repository concurrency test that previously stalled in `os.Stat`; the current dump shows the writer's file open is the active blocked OS call, with the other workers queued on the same mutex. The repository mutex is held across filesystem operations by design, but the stack alone cannot establish whether the blocking cause is OS/filter-driver/filesystem behavior or a path/handle interaction. Do not remove file identity validation or unlock around I/O without proving a safe protocol.
+- `go test ./runtime -timeout=60s` timed out after 60.612s in `TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink`. Crucially, the blocked stack is not inside the retirement function: it is in fixture helper `committedTokenBoundRotationForCleanupTestV1` at test line 180, blocked in Windows `CreateFile` / `os.WriteFile` while creating the intent fixture. Thus this run does not demonstrate a cancellation-boundary or tombstone-unlink defect. The test has not yet been run alone in this log.
+- The previous two old timeout targets and the two fence-lock tests pass when isolated; the broad Runtime assertions and the repository concurrency stall remain. No production source change is justified from these stacks alone. No assistant-local checkout, Go test/vet, gofmt, race, coverage, fuzz, or benchmark was run; all results are Tester-provided.
+
+### Next focused validation
+
+```powershell
+go test ./runtime -run '^TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink$' -count=1 -v -timeout=180s
+go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryConcurrentAppendCompactAndSnapshot$' -count=1 -v -timeout=600s
+go test ./runtime -run '^(TestWALRetentionExecutorV1RunsTwoAnchoredFileBackedRoundsAcrossRestarts|TestFileTransactionalSinkConcurrentApplyHasOnePhysicalWrite|TestOutboxClaimsAreExclusiveAcrossIndependentFileStoreInstances|TestFenceFileLockWaitHonorsContextWithinProcess)$' -count=1 -v -timeout=180s
+go vet ./...
+```
+
+- For the repository test, capture the complete dump if it blocks again and compare the exact journal path, open flags, and operation with the prior `Stat` stall. For the WAL cleanup cancellation test, determine whether fixture `os.WriteFile` blocks again when isolated before changing production retirement code. Continue to fix deterministic Runtime assertion families one root cause at a time; never weaken assertions or bypass durability/identity checks.
