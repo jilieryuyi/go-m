@@ -23872,3 +23872,30 @@ Current priority: resolve the retained-child traversal defect in the Join → Di
 - No assistant-local checkout, gofmt, build, vet, test, race, coverage, fuzz, or benchmark was run. Tester worktree cleanliness remains unknown because the log has no final `git status`.
 - Focused gate after pulling latest main:
   `go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestConsumeLocalGroupNextCloseHandoffRetiresPublicationButPreservesDescendant|TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHandoff)$' -count=1 -v -timeout=180s`.
+
+
+## Follow-up — 2027-01-01 (Tester verification after completed-Close compile fix)
+
+- Latest root Tester log: `debug.log`, blob `b6437eb06b34b95c0c7ea311a3219dbba9531318`, 87,568 bytes in Git metadata / 87,344 fetched characters. Upload commit: `c81b4eef53cc206461f2677e10cdf4e6108474d1`. Recursive Tree: 5,313 entries, `truncated=false`; the only root `debug*.log` is `debug.log`.
+- Tester pulled `ce9ca138e..cfe1ab847`, which includes production fix `f49cbaaf8c1224d5254e6ec91cd289fb668bb69c` (reuse the completed Close snapshot variable) and its documentation. This run therefore verifies the compile fix's integration: `go vet ./...` PASS and `go build ./...` PASS. The previous duplicate-`:=` compile blocker is no longer present in this run.
+- Full `go test ./... -timeout=300s` and the subsequent full Runtime suite both FAIL. The log reports 33 distinct top-level Runtime test failures (with subtest details); other listed packages pass or are cached. Do not interpret build/vet success as Runtime correctness.
+- Focused Group/FillUp diagnostic gate: both `TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure` and `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` still FAIL. The Group test shows the source Close diagnostic remains in `validatingTableIterator.terminalErr` (misclassified as an operation/read failure). FillUp reports the already-published completed source-Close diagnostic again from explicit Join.Close; the diagnostic snapshot shows `completed=FillUp source close failed`, `pending=<nil>`, `stable-terminal=<nil>`, while Join has `terminal-reported=false` and `closeErr=FillUp source close failed`. The earlier exact-match retirement guard did not retire this EOF-published result.
+- Focused LocalGroup retry gate: all five tests PASS, including EOF retry, repeated EOF retry, P10-2327 source-Next failure retry, and both handoff-helper regressions. This is the first run in this chain that validates these gates after the compile fix.
+- Focused fused Filter/Project/Distinct budget gate: both Hashable orderings FAIL; both Fallback orderings PASS. Hashable still reaches row 2 but executes only one predicate (expected two); key-force traces differ by fusion order. Do not change Distinct production accounting until the second-Next error and reservation/callback budget boundary are established.
+- Two additional Group Close regressions fail: `TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError` loses the earlier child failure when a later retry fails, and `TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery` loses completed child history after reservation recovery. These are distinct from the LocalGroup Next/Close retry gate that now passes.
+- Broader failures remain in ListValueSet structural/statistics behavior; Record/Table conversion and workspace accounting; NestedJoin lineage; CSV scratch budget; native argument/type validation and EmbeddedDocument descriptors; MatchingRows preparation/growth budgets; lazy projection allocation budgets; Combine/Distinct retained-budget transfer and semantics; comparer budget/context handoff; Join cancellation/context ownership transfer; and the established fused Project/SelectColumns plan contract. Keep these clusters separate.
+- Tester ran `gofmt -w runtime/table_group_lazy.go runtime/table_join_stream.go` successfully. No race, coverage, benchmark, fuzz, or final `git status` is recorded. Worktree cleanliness is unknown. No assistant-local checkout or Go command was run.
+- Next work: trace the Group validator's terminal snapshot and the FillUp EOF completed-Close publication marker independently; preserve the now-passing LocalGroup retry gates. Then inspect the two Group completed-history retry failures. Leave Hashable budget accounting unchanged until callback admission evidence is complete.
+- Focused commands after latest main:
+  ```bash
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+  ```
+  ```bash
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestConsumeLocalGroupNextCloseHandoffRetiresPublicationButPreservesDescendant|TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHandoff)$' -count=1 -v -timeout=180s
+  ```
+  ```bash
+  go test ./runtime -run '^TestGroupClose(RetainsEarlierDiagnosticWhenRetryCompletesWithError|CachesChildRetryDiagnosticAcrossReservationRecovery)$' -count=1 -v -timeout=120s
+  ```
+  ```bash
+  go test ./runtime -run '^TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets$' -count=1 -v -timeout=120s
+  ```
