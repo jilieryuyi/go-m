@@ -2533,6 +2533,17 @@ func (it *localGroupStreamingIterator) Close() error {
 							it.closeErr,
 							priorPendingAttemptDiagnostic,
 						)
+						// The LocalGroup also caches the handoff it published to
+						// its parent. A nested validator can retain that diagnostic
+						// in pendingChildErr without exposing it through the child's
+						// attempt-only accessor. Once this retry has detached the
+						// child, retire that exact retry snapshot from closeErr;
+						// completed child history was captured before the retry and
+						// is restored independently below.
+						it.closeErr = removeTableIteratorRetryAttemptCause(
+							it.closeErr,
+							priorPendingChildErr,
+						)
 						// The exact prior handoff is the attempt result published
 						// by this LocalGroup when the descendant first remained
 						// pending. A composed descendant may have copied that result
