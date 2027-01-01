@@ -23948,3 +23948,14 @@ Current priority: resolve the retained-child traversal defect in the Join → Di
 - The new log is blob `081e66b78ee781c458b841788623c5c08236991c` and upload commit `f92b8ebe399ecd18976f76e9b6ffdcd6a6ebb512`. Tester pulled only through `c1d25f45a045775dcdaeda6f951e89fc3225022e`; it did not test any later source changes. Build passed; both full Runtime/repository test commands timed out; `go vet ./...` exited 1 without retained diagnostics.
 - Re-run focused tests first after each narrowly scoped fix. Do not conflate the now-passing P10-2327 cleanup retry with the remaining Group/FillUp diagnostic classification failures. Do not relax assertions or suppress independent errors.
 - No race/coverage/fuzz/benchmark evidence is available; no assistant-local checkout or Go validation was performed.
+
+
+## Follow-up — 2027-01-01 (next validation after Tester run at 18:08 +08)
+
+- Tester log debug.log blob 87d533570eb5ef39b0b357630d4315025b6b4a55, uploaded by 1e603b355421fec02e3cc545e06f4daf668f4760. Tester pulled only documentation through b16716ae52ec26804da6a7b0bfdcc5bb456132a1; tested source remains c1d25f45a045775dcdaeda6f951e89fc3225022e.
+- Keep passing gates: Expand EOF Cleanup 5/5; LocalGroup retry/handoff 5/5 including P10-2327. Remaining gates: Group/FillUp classification 0/2; Group Close history 1/2 (GroupLazy child loses earlier diagnostic).
+- Investigate Join using the captured state: outer validator completed-child diagnostic = FillUp source close failed; Join closeErr and closedResultErr contain same error; Join terminalErr/terminalResultErr are nil; left is nil and leftCloseComplete=true; explicit Close returns the already-published error. Determine which parent/validator publication channel still expects it and retire only the duplicate completed event.
+- Separately investigate GroupLazy child's earlier retry history. Do not conflate with LocalGroup's now-passing P10-2327 retry. Preserve independent leaf diagnostics while retiring retry-attempt markers.
+- Full test timeouts now point to two Windows WAL/file operations: repo suite stuck in TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineOnRenameFailureV1 during RemoveAll/Deleteat; Runtime suite stuck in TestRecoverFileWALRotationV1ReconcilesUncertainCASInsideRecovery during manifest WriteFile. Inspect handle closure, test cleanup, and filesystem synchronization; current stacks do not prove a specific defect.
+- Build passed. Full tests timed out; go vet ./... exited 1 without diagnostics. No race/coverage/fuzz/benchmark evidence and no assistant-local Go execution.
+- Before broad suite reruns, execute the two failing Group/FillUp tests, the two Group history tests, the five LocalGroup retry tests, and the five Expand EOF Cleanup tests. Then isolate the WAL tests with -count=1 -v -timeout=... and rerun full suites. Capture a fresh debug.log and final git status (including untracked files).
