@@ -2217,6 +2217,12 @@ func (it *streamJoinIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *streamJoinIterator) Close() error {
+	// A prior Next/Close may have cached a completed probe-Close diagnostic.
+	// Explicit Close is a fresh cleanup boundary: rebuild its result from the
+	// current ownership channels so a completed, already-published diagnostic
+	// is not replayed after the child has detached. Permanent Next failures
+	// remain immutable in terminalResultErr and are replayed independently.
+	it.closedResultErr = nil
 	// The right-tail cursor is a committed-output checkpoint, not disposable
 	// build state. Preserve it across every Close attempt, including cleanup
 	// failures surfaced by the next demand after the final row was published.

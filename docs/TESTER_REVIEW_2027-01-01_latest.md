@@ -152,3 +152,24 @@ go vet ./...
 ```
 
 - First priority is to repair and retest the three Group/F​​illUp ownership-boundary failures without reclassifying Close-only diagnostics as terminal reads or skipping a caller-visible retry boundary. Then isolate the file-store sync test. Continue the remaining budget, lineage, value-type, and plan-semantic clusters independently. Only after these gates stabilize should the full Runtime and repository suites be rerun.
+
+
+## Follow-up — 2027-01-01 (Tester log at 48bbb8f)
+
+- Latest root log: `debug.log`, blob `4664c5fa6ffd7eefb80e80a30b7c399ae2e973f3`, 21,022 bytes. Recursive Git Tree: 5,314 entries, `truncated=false`; this is the only root `debug*.log`. The log commit `48bbb8f1` changes only `debug.log`; its parent `930d2990` is the source/documentation state pulled by Tester. No final `git status` was recorded, so worktree cleanliness is unknown.
+- Tester: `go vet ./...` exit 1 with no diagnostic text retained. `go test ./... -timeout=300s` timed out at 302.900s in `TestWALRetentionIntentV1RetriesPublishedPhaseAfterDirectorySyncFailure`; the captured Windows stack blocks in `os.Lstat` inside `validateResourceRecoveryTaskConsumerWALRetentionDirectoryV1` (retention-intent source line 312), reached through intent Load/Save and test line 401. This is a new observed hang; do not merge it with prior WAL ReadFile, FlushFileBuffers, or TempDir cleanup timeouts.
+- Focused Group/F​​illUp gate remains 0/3: duplicate FillUp Close diagnostic from explicit Join.Close; semantic LocalGroup Close-only diagnostic appears in validator.terminalErr; P10-2327 retry still returns a stale retained-cleanup marker after the leaf Close retry and LocalGroup detaches. Keep these as separate defects.
+- `TestTaskResultPaginationAcrossStores/file` passed (5.26s). Required Expand EOF-cleanup gate passed 5/5. These are fresh Tester results on source `930d2990`.
+- Root-cause review found two narrow state-channel issues and applies two production changes: (1) when a completed Close-only result belongs to a semantic LocalGroup but its Next-handoff marker has already been consumed by a transparent/fused wrapper, keep it in the cleanup history channel rather than assigning it to validator.terminalErr; (2) reset streamJoinIterator.closedResultErr at each explicit Close so the Close result is rebuilt from current ownership state, while immutable terminal Next replay remains in terminalResultErr. Existing focused regression tests cover both behaviors.
+- P10-2327 retry/handoff remains unresolved; no change was made to its retry boundary. The WAL directory Lstat timeout remains unisolated. No assistant-local checkout, gofmt, build, test, vet, race, coverage, fuzz, or benchmark was run. The source changes are remote Git objects and remain unverified until Tester runs the focused gates.
+
+### Next focused validation
+
+```powershell
+go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=180s
+go test ./runtime -run '^TestWALRetentionIntentV1RetriesPublishedPhaseAfterDirectorySyncFailure$' -count=1 -v -timeout=120s
+go test ./runtime -run '^TestTaskResultPaginationAcrossStores/file$' -count=1 -v -timeout=120s
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=180s
+go vet ./...
+```

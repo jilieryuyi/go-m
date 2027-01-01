@@ -2728,11 +2728,16 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				if stableTerminal != nil && (localGroupHistoryMustReplay || it.terminalErrReportedToClose) {
 					it.terminalErr = stableTerminal
 				} else if !localGroupHistoryMustReplay {
-					// A completed LocalGroup Close diagnostic is replayable by
-					// Next and Close, but it is not a source/read failure. The
-					// validator's closedResultErr caches the Next result; keep
-					// terminalErr reserved for the independent operation cause.
-					it.terminalErr = err
+					// A completed Close diagnostic owned by a semantic LocalGroup
+					// remains cleanup history even when its one-shot Next handoff
+					// marker was consumed by a transparent/fused wrapper. The
+					// semantic owner is retained separately for Close reconciliation;
+					// do not promote its Close-only result into terminalErr.
+					if semanticLocalGroupAtFinish != nil {
+						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildClose)
+					} else {
+						it.terminalErr = err
+					}
 				}
 			}
 			it.terminalErrReportedToClose = true
