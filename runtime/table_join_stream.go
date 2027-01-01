@@ -1013,16 +1013,20 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		// recursive Next-close provenance and absence of a terminal read cause
 		// still identify a durable EOF cleanup outcome. Preserve that outcome
 		// for Group and other consumers instead of promoting it to a read error.
-		completedEOFSignal := hasTableIteratorCloseAttempted(it.left) &&
-			tableIteratorStableTerminalError(it.left) == nil
-		if completedEOFSignal {
-			if validator, ok := it.left.(*validatingTableIterator); ok {
-				if fillUp, ok := validator.inner.(*fillUpTableIterator); ok &&
-					fillUp.terminalErr != nil && fillUp.closeErr != nil {
-					it.completedFillUpCloseReported = true
-				}
+		fillUpCompletedEOF := false
+		if validator, ok := it.left.(*validatingTableIterator); ok {
+			if fillUp, ok := validator.inner.(*fillUpTableIterator); ok &&
+				fillUp.terminalErr != nil && fillUp.closeErr != nil {
+				// FillUp owns a completed EOF Close result before the Join
+				// validator necessarily publishes its Next-close marker. Its
+				// durable terminal/close pair is sufficient provenance here.
+				it.completedFillUpCloseReported = true
+				fillUpCompletedEOF = true
 			}
 		}
+		completedEOFSignal := fillUpCompletedEOF ||
+			(hasTableIteratorCloseAttempted(it.left) &&
+				tableIteratorStableTerminalError(it.left) == nil)
 		if errors.As(err, &cleanupOnlyErr) || completedEOFSignal {
 			it.leftCloseAttemptedFromNext = true
 			it.leftDone = true
