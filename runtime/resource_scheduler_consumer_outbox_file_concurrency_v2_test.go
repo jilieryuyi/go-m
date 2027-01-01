@@ -116,6 +116,7 @@ func TestFenceFileLockWaitHonorsContextWithinProcess(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "coordination.json.lock")
 	held := retainResourceRecoveryTaskConsumerFenceProcessLock(path)
 	held.gate <- struct{}{}
+	defer releaseResourceRecoveryTaskConsumerFenceProcessLock(path, held)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
@@ -125,5 +126,4 @@ func TestFenceFileLockWaitHonorsContextWithinProcess(t *testing.T) {
 		t.Fatalf("acquire while local lock is held = %v, want context deadline exceeded", err)
 	}
 
-	releaseResourceRecoveryTaskConsumerFenceProcessLock(path, held)
 }
