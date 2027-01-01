@@ -1475,21 +1475,27 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// cleanup chain can detach its last owner. The public Next aggregate
 		// may already contain both the operation failure and this leaf Close
 		// error; explicit Close must still expose the cleanup cause separately.
+		// Snapshot completed Close history before deriving the operation-only
+		// cause. At EOF a child can finish Source.Close and return that completed
+		// diagnostic from Next without exposing a stable terminal operation
+		// error. If we subtract only pending attempts, the Close error is
+		// mistaken for a read failure and permanently stored in terminalErr.
+		completedClose := tableIteratorCompletedCloseDiagnostic(it.inner)
+		pendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
+		completedClose = removeTableIteratorRetryAttemptCause(completedClose, pendingAttemptDiagnostic)
+		completedClose = removeTableIteratorCleanupStateProbeError(completedClose)
 		stableOperationErr := tableIteratorStableTerminalError(it.inner)
 		if stableOperationErr == nil {
-			// Transparent/deferred children can publish only their cleanup
-			// handoff through the stable-terminal hook even though this
-			// LocalGroup is currently unwinding a real Next failure. Recover
-			// the operation portion from this exact result by subtracting the
-			// child's independently exposed pending Close channels. Without
-			// this fallback, CompletedCloseDiagnostic may include the child's
-			// joined Next+Close terminal aggregate and LocalGroup would cache
-			// the source-read cause as permanent Close history.
-			knownPendingClose := joinTableIteratorCloseErrors(
+			// Transparent/deferred children can publish only cleanup channels
+			// through the stable-terminal hook. Subtract both pending attempts
+			// and independently completed Close history from this exact Next
+			// result before classifying the remainder as an operation failure.
+			knownClose := joinTableIteratorCloseErrors(
 				tableIteratorPendingCloseDiagnostic(it.inner),
-				tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+				pendingAttemptDiagnostic,
+				completedClose,
 			)
-			stableOperationErr = removeTableIteratorCloseCause(operationErr, knownPendingClose)
+			stableOperationErr = removeTableIteratorCloseCause(operationErr, knownClose)
 		}
 		// The child may already have published a joined Next result and then
 		// marked that aggregate as reported to its own Close channel. In that
