@@ -23749,3 +23749,19 @@ Current priority: resolve the retained-child traversal defect in the Join → Di
   go test ./runtime -run '^TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets$' -count=1 -v -timeout=120s
   ```
 - Whole-project estimate remains 43–53% (central 48%, low confidence). This batch is diagnostic/documentation only; no capability milestone or progress increase is claimed.
+
+
+## Follow-up — 2027-01-01 (focused LocalGroup retry log and stale parent handoff)
+
+- Latest tester upload: root `debug.log`, blob `d4d5967a1336dd7d6d72788e1dd0fad75b1a1046` (31,157 bytes). The tester's `git pull` advanced from `18eeb78` to `446f42b`, which contained documentation-only changes; the production source under test therefore still predates this follow-up. The latest upload commit is `293b3f845b6464ac3cd9b37caa3ebe8e2b045e6a`; its parent is `446f42bdc72765a3af7ba2a0de00958d48a8fab1`. Recursive Tree: 5,313 entries, `truncated=false`.
+- Tester ran `go vet ./...` and `go build ./...`: both PASS. The focused five-test Group/LocalGroup/FillUp gate FAILS all five tests. The fused hash/fallback budget test has both hashable subtests FAIL and both fallback subtests PASS. These are focused results only; this log does not contain a fresh full-suite run.
+- P10-2327 instrumentation narrows the stale retry defect: the second underlying source `Close` is invoked, the nested validator relinquishes its source, and LocalGroup ends with `inner=nil`, `cleanupPending=false`, and `pending=nil`; nevertheless LocalGroup's durable `closeErr` still contains the previously published `pipeline cleanup remains pending` handoff. The child pending-attempt accessor does not necessarily expose that exact parent-published snapshot. The successful-completion reconciliation already captures completed child history before detaching, but did not retire the exact prior LocalGroup `pendingChildErr` copy from its own `closeErr` in the composed-child branch.
+- Production follow-up commit: `26728dd250d9a6a8df4c2ea55b7dafa715604492` — `fix(runtime): retire resolved LocalGroup retry handoff`. In the composed-child retry-completion reconciliation, after preserving pre-retry completed history, retire the exact `priorPendingChildErr` retry snapshot from LocalGroup's cached `closeErr`. The completed child diagnostic channel is independently restored, so the change is intended to clear stale pending handoff state without erasing durable leaf Close history. GitHub readback confirms the exact source change. **This change is not yet tested.**
+- P10-2325/P10-2326 remain distinct: second public Close still does not reach the source Close callback (source Close count remains 1). Do not infer this patch fixes the EOF handoff cases. FillUp repeated completed Close diagnostic and Group source-Close classification also remain separate failures.
+- Hashable fused Distinct still fails before the intended hash-index reservation boundary: the observed source Next count is 2 and callback forcing is short of the expected second predicate call. Fallback subtests pass. Do not adjust the budget fixture or production accounting without tracing exact per-stage reservations.
+- No local checkout, gofmt, build, vet, Go tests, race, fuzz, or benchmark was run by the assistant. The tester's PASS/FAIL results above are on the pre-follow-up source. Latest Actions run for `26728dd` is pending; CI is not validation yet.
+- Next focused gates after pulling latest main:
+  ```bash
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=180s
+  go test ./runtime -run '^TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets$' -count=1 -v -timeout=120s
+  ```
