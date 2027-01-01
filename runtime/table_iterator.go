@@ -2442,6 +2442,26 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			tableIteratorPendingCloseDiagnostic(it.inner),
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
 		)
+		// A semantic LocalGroup can complete its source Close during Next and
+		// publish that diagnostic through its completed-history channel. The
+		// immediate fused adapter may return only that Close error, so exclude
+		// the semantic owner's completed Close snapshot before treating the
+		// exact child Next result as an operation failure. The LocalGroup
+		// terminal channel below remains the authority for recovering a
+		// genuinely independent read failure from a joined operation+Close
+		// result.
+		if group := semanticLocalGroupAtFinish; group != nil {
+			knownPendingClose = joinTableIteratorCloseErrors(
+				knownPendingClose,
+				group.closeErr,
+				group.completedChildCloseErr,
+				group.completedEqualityCloseErr,
+				tableIteratorCompletedCloseDiagnostic(group.inner),
+				tableIteratorPendingCloseDiagnostic(group),
+				tableIteratorPendingCloseDiagnostic(group.inner),
+				tableIteratorPendingCloseAttemptDiagnostic(group.inner),
+			)
+		}
 		stableOperationAtFinish = removeTableIteratorCloseCause(
 			it.lastInnerNextErr, knownPendingClose,
 		)
