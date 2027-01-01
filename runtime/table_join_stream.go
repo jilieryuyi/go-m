@@ -192,10 +192,10 @@ type streamJoinIterator struct {
 	// omitRightColumns lists right-side columns coalesced into a same-named
 	// left column (matching join key names). Nil preserves the legacy
 	// concatenation behavior for directly constructed iterators.
-	omitRightColumns    map[string]struct{}
-	initialized         bool
-	initErr             error
-	rightRows           *Table
+	omitRightColumns map[string]struct{}
+	initialized      bool
+	initErr          error
+	rightRows        *Table
 	// materializedRight survives transient index-build failures: the source
 	// iterator has already been consumed and closed by Materialize.
 	materializedRight            *Table
@@ -216,7 +216,7 @@ type streamJoinIterator struct {
 	// A non-nil left may remain attached solely as the retry handle for an
 	// owned probe-row refund; nil means the child is detached and any completed
 	// Close diagnostic must be replayed before publishing the right-side tail.
-	leftCloseComplete  bool
+	leftCloseComplete bool
 	// completedFillUpCloseReported records that the probe's FillUp iterator
 	// already surfaced a completed source-Close diagnostic through Next.
 	// The public validator must not replay this cleanup-only EOF result from
@@ -225,19 +225,19 @@ type streamJoinIterator struct {
 	// leftCloseAttemptedFromNext records probe Close initiated while
 	// servicing Next, including EOF cleanup diagnostics returned by a child.
 	leftCloseAttemptedFromNext bool
-	rightTailIndex     int
-	currentLeft        Value
-	leftKeyPending     bool
-	candidates         []int
-	candidateIndex     int
+	rightTailIndex             int
+	currentLeft                Value
+	leftKeyPending             bool
+	candidates                 []int
+	candidateIndex             int
 	// Composite-key equality is resumable. Keep its structural comparison
 	// cursor across transient cancellation/resource-limit failures so retries
 	// continue at the first unfinished nested value instead of replaying the
 	// already-compared prefix.
-	pendingEquality          *valueEqualityState
-	pendingEqualityCandidate int
-	pendingEqualityKeyIndex  int
-	pendingEqualityActive    bool
+	pendingEquality               *valueEqualityState
+	pendingEqualityCandidate      int
+	pendingEqualityKeyIndex       int
+	pendingEqualityActive         bool
 	pendingEqualityComplete       bool
 	pendingEqualityResult         bool
 	pendingEqualityCursorComplete bool
@@ -246,8 +246,8 @@ type streamJoinIterator struct {
 	pendingEqualityReplayKeySet   bool
 	// The probe-side composite key values are reused across every fallback
 	// candidate for this row, avoiding repeated lazy-record field lookups.
-	fallbackLeftKeyValues            []Value
-	fallbackLeftKeyValueReady        []bool
+	fallbackLeftKeyValues     []Value
+	fallbackLeftKeyValueReady []bool
 	// Candidate-local deferred key fields are re-forced through independent
 	// thunk cells after each completed candidate comparison.
 	fallbackLeftKeyReplayFields      map[int]bool
@@ -272,16 +272,16 @@ type streamJoinIterator struct {
 	// later Close diagnostics into a different terminal result.
 	terminalResultErr error
 	terminalErr       error
-	stats           *TableExecutionStats
-	nodeID          string
+	stats             *TableExecutionStats
+	nodeID            string
 	// outputReservation owns the provisional charge for one unpublished row.
-	outputReservation         *retainedByteReservation
+	outputReservation          *retainedByteReservation
 	publishedOutputReservation *retainedByteReservation
 	// returnedOutputReservation is retained only as a compatibility
 	// diagnostic slot. Public Next detaches the output charge at publication;
 	// the iterator must not refund a charge already transferred to its caller.
 	returnedOutputReservation *retainedByteReservation
-	resourceCleanupErr         error
+	resourceCleanupErr        error
 	// Keep a fully constructed output row until the candidate cursor and
 	// match bitmap can be committed under a live consumer context.
 	pendingOutput    Value
@@ -2515,4 +2515,3 @@ func nullableJoinColumns(columns []TableColumn) []TableColumn {
 	}
 	return result
 }
-
