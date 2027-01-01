@@ -111,7 +111,6 @@ func TestOutboxClaimsAreExclusiveAcrossIndependentFileStoreInstances(t *testing.
 	}
 }
 
-
 func TestFenceFileLockWaitHonorsContextWithinProcess(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "coordination.json.lock")
 	held := retainResourceRecoveryTaskConsumerFenceProcessLock(path)
@@ -125,5 +124,4 @@ func TestFenceFileLockWaitHonorsContextWithinProcess(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("acquire while local lock is held = %v, want context deadline exceeded", err)
 	}
-
 }
