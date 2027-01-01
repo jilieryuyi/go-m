@@ -2489,7 +2489,10 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			group.closeErr,
 			group.completedChildCloseErr,
 			group.completedEqualityCloseErr,
+			tableIteratorCompletedCloseDiagnostic(group.inner),
 			tableIteratorPendingCloseDiagnostic(group),
+			tableIteratorPendingCloseDiagnostic(group.inner),
+			tableIteratorPendingCloseAttemptDiagnostic(group.inner),
 		)
 		if stableOperationAtFinish == nil {
 			stableOperationAtFinish = removeTableIteratorCloseCause(
