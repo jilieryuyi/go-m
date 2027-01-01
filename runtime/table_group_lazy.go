@@ -2736,6 +2736,23 @@ func (it *localGroupStreamingIterator) Close() error {
 		// attempt/handoff filters above. It is durable only when this retry also
 		// reports a concrete diagnostic; a clean retry still retires the attempt.
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedPriorChildRetryDiagnostic)
+		if priorPublishedHandoffErr != nil {
+			// The completed-retry snapshot is appended after the first handoff
+			// reconciliation above. A composed child can expose the failed
+			// attempt through that accessor even after its live pending channel
+			// has been normalized, so reconcile once more after every cache
+			// append. Exclude the pre-retry completed snapshot first: an
+			// independent leaf Close failure may be present in both channels.
+			retryablePublishedHandoff := removeTableIteratorRetryAttemptCause(
+				priorPublishedHandoffErr, priorCompletedChildDiagnostic,
+			)
+			it.closeErr = removeTableIteratorRetryAttemptCause(
+				it.closeErr, retryablePublishedHandoff,
+			)
+			it.completedChildCloseErr = removeTableIteratorRetryAttemptCause(
+				it.completedChildCloseErr, retryablePublishedHandoff,
+			)
+		}
 	} else if childCleanupErr != nil {
 		// Preserve the full handoff as published to parent wrappers. The
 		// descendant's own attempt/completed accessors may not reconstruct
