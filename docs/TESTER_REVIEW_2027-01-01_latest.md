@@ -52,3 +52,38 @@ Only after the focused gates complete should Runtime and repository-wide suites 
 ## Execution provenance
 
 No assistant-local checkout or Go command was run. This review is based on the Tester-uploaded log and GitHub source readback only; no local build/test/vet/race/coverage/fuzz/benchmark result is claimed.
+
+
+## Follow-up Tester review — latest root debug.log (upload 2027-01-01)
+
+### Artifact and tested source
+- Latest log: root `debug.log`, blob SHA `1822c1b422d64182766cca53086ede79e4debfc8`, 34,556 characters / 349 lines.
+- Upload commit: `41d599a240e05fc988e3c0c2950d6c60b3a69023` (`debug test`); commit diff changes only `debug.log`.
+- Tester pulled `1bb898c25..0470a3447`, adding only `docs/TESTER_REVIEW_2027-01-01_latest.md`. Therefore it tested the same production source state as the previous log; no production fix was included.
+- `go.mod`: Go 1.26. No final `git status` appears in the log; worktree cleanliness, especially untracked files, is unknown.
+- The GitHub connector available in this session can fetch files/commits but does not expose recursive Git Tree retrieval. I did not claim a fresh complete-tree enumeration.
+
+### Results in this run
+- `go build ./...`: PASS.
+- `go test ./... -timeout=300s`: FAIL by timeout at 301.878s in `TestWALRetentionRecoveryPreservesCandidatesWhenDirectoryBecomesSymlinkV1`. Stack is in Windows `os.Lstat`, called at `recoverQuarantinedWALRetentionSegmentWithExpectedInfoV1` (retention-finalize source around line 295). This records the observed blocking point, not a proven root cause.
+- `go test ./runtime -timeout=60s`: FAIL by timeout at 61.854s in `TestWALManifestV1FileStoreCASAndRestart`; stack is in Windows `os.RemoveAll` / `Deleteat` during `testing.T.TempDir` cleanup. This is distinct from the full-suite Lstat hang.
+- `go vet ./...`: exit 1; no diagnostic text retained.
+- Expand EOF Cleanup gate: 5/5 PASS.
+- Group/FillUp classification gate: 0/2 PASS. Group Source.Close is still misclassified as a terminal read error; explicit Join.Close still replays the already-published FillUp source-Close diagnostic. Join snapshot remains: outer completed-child and Join close/closed-result contain the same error; Join terminal fields nil; left detached and marked close-complete.
+- Group Close retry-history gate: one of two top-level tests PASS. Lazy and plain local-streaming subtests pass; local-streaming with a GroupLazy child still loses the earlier cleanup failure and returns only the final child cleanup failure. Reservation-recovery history test passes.
+- LocalGroup/fused wrapper retry/handoff gate: 5/5 PASS, including the P10-2327 retry; source Close count reaches 2, retry returns nil, outer pending state clears, and semantic LocalGroup detaches.
+- WAL focused gate: 3/3 PASS: `TestWALManifestV1FailedAcquisitionCleanupRemovesOwnedDirectory` (0.25s), `TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineOnRenameFailureV1` (0.46s), and `TestRecoverFileWALRotationV1ReconcilesUncertainCASInsideRecovery` (4.33s).
+- No race, coverage, fuzz, or benchmark result. No final Tester worktree status.
+
+### Interpretation and next work
+1. The previously isolated WAL tests pass, but the full Runtime suite now hangs in a different WAL test's TempDir cleanup, while the full repository suite hangs in a symlink-directory recovery path at Lstat. Do not merge these into one root cause. Run each exact hanging test alone with `-count=1 -v -timeout=...`, then inspect whether the hang is reproducible outside suite ordering and whether Windows symlink support/cleanup leaves a path that blocks metadata lookup.
+2. Keep Group Source.Close classification, Join duplicate publication, and GroupLazy first-error retention as three independent unresolved iterator defects. No production source was changed in this Tester run.
+3. Preserve the newly reconfirmed Expand 5/5 and LocalGroup retry/handoff 5/5 gates.
+4. Next commands:
+   ```powershell
+   go test ./runtime -run '^TestWALRetentionRecoveryPreservesCandidatesWhenDirectoryBecomesSymlinkV1$' -count=1 -v -timeout=120s
+   go test ./runtime -run '^TestWALManifestV1FileStoreCASAndRestart$' -count=1 -v -timeout=120s
+   go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+   go test ./runtime -run '^TestGroupClose(RetainsEarlierDiagnosticWhenRetryCompletesWithError|CachesChildRetryDiagnosticAcrossReservationRecovery)$' -count=1 -v -timeout=120s
+   ```
+5. No assistant-local checkout or Go commands were run. All build/test/vet statements above are from the uploaded Tester log; no local verification is claimed.
