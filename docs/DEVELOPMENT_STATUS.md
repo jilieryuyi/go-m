@@ -7674,3 +7674,12 @@ After the trace identifies the skipped owner boundary, run the five Expand tests
   go test ./runtime -run '^TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets$' -count=1 -v -timeout=120s
   ```
 - Whole-project estimate remains 43–53% (central 48%, low confidence). This batch is diagnostic/documentation only; no capability milestone or progress increase is claimed.
+
+
+## Latest checkpoint — 2027-01-01 (LocalGroup stale retry handoff)
+
+- Latest uploaded root `debug.log`: blob `d4d5967a1336dd7d6d72788e1dd0fad75b1a1046`; tester pulled through docs-only commit `446f42b`, not a new production source revision. Tester: `go vet ./...` PASS; `go build ./...` PASS; focused Group/LocalGroup/FillUp gate 5/5 FAIL; fused Distinct hash/fallback focused test 2 hashable FAIL, 2 fallback PASS. No fresh full-suite result in this log.
+- P10-2327 trace: retry invokes underlying Source.Close a second time and detaches the nested source, but LocalGroup still returns its cached prior `pipeline cleanup remains pending` diagnostic. Production fix committed as `26728dd250d9a6a8df4c2ea55b7dafa715604492`: retire LocalGroup's exact prior `pendingChildErr` snapshot from `closeErr` after composed-child retry completion, while separately preserving completed child history. GitHub readback verified; not yet compiled or tested.
+- P10-2325/P10-2326 source Close count remains 1 after second public Close. FillUp replay and Group error classification remain separate. Hashable Distinct does not reach the expected second predicate/hash reservation boundary; fallback passes. No budget fixture change made.
+- No assistant-local Go commands or test execution. Latest Actions run for the production commit was pending at the time of inspection. Next step is user-run focused Group/FillUp and fused hash/fallback gates, then diagnose any remaining P10-2325/2326 ownership boundary independently.
+- Recommended focused commands are recorded in `docs/DEVELOPMENT_PLAN.md` under the 2027-01-01 follow-up.
