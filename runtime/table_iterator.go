@@ -3899,10 +3899,15 @@ func consumeLocalGroupNextCloseHandoff(iterator TableRowIterator) bool {
 	}
 	switch it := iterator.(type) {
 	case *localGroupStreamingIterator:
-		if !it.closeAttemptedFromNext {
+		if !it.closeAttemptedFromNext && !it.descendantNextCloseHandoffPublished {
 			return false
 		}
+		// Consume the semantic LocalGroup publication as one boundary. The
+		// nested child's Next-close provenance remains armed until the explicit
+		// retry clears the descendant chain, but this publication must not make
+		// the public validator publish the same handoff a second time.
 		it.closeAttemptedFromNext = false
+		it.descendantNextCloseHandoffPublished = false
 		return true
 	case *streamJoinIterator:
 		// StreamJoin owns its left/probe iterator. Consume only the LocalGroup
