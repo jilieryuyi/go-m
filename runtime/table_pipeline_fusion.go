@@ -330,7 +330,13 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 						semanticCleanupErr = removeTableIteratorCloseCause(semanticCleanupErr, group.terminalErr)
 					}
 					nestedValidator := tableIteratorNestedValidatingChild(it.inner)
-					if nestedValidator == nil {
+					// A validator nested beneath LocalGroup is a transparent
+					// adapter in the same semantic cleanup chain, not a second
+					// caller-visible Close boundary. Consume LocalGroup's marker
+					// here even when that adapter exists; the fused owner retains
+					// its own one-shot handoff for the public Close boundary.
+					if _, hasLocalGroup := tableIteratorLocalGroupFromDeferredPipeline(it.inner); hasLocalGroup ||
+						nestedValidator == nil {
 						consumeLocalGroupNextCloseHandoff(it.inner)
 					}
 					nestedPendingDiagnostic := nestedValidator != nil && nestedValidator.pendingChildErr != nil
@@ -973,7 +979,13 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// fused boundary alongside the retryable cleanup sentinel.
 					stableChildErr := tableIteratorStableTerminalError(it.inner)
 					nestedValidator := tableIteratorNestedValidatingChild(it.inner)
-					if nestedValidator == nil {
+					// A validator nested beneath LocalGroup is a transparent
+					// adapter in the same semantic cleanup chain, not a second
+					// caller-visible Close boundary. Consume LocalGroup's marker
+					// here even when that adapter exists; the fused owner retains
+					// its own one-shot handoff for the public Close boundary.
+					if _, hasLocalGroup := tableIteratorLocalGroupFromDeferredPipeline(it.inner); hasLocalGroup ||
+						nestedValidator == nil {
 						consumeLocalGroupNextCloseHandoff(it.inner)
 					}
 					nestedPendingDiagnostic := nestedValidator != nil && nestedValidator.pendingChildErr != nil
