@@ -1485,17 +1485,24 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		completedClose = removeTableIteratorRetryAttemptCause(completedClose, pendingAttemptDiagnostic)
 		completedClose = removeTableIteratorCleanupStateProbeError(completedClose)
 		stableOperationErr := tableIteratorStableTerminalError(it.inner)
+		// A nested validator may itself have misclassified a completed child
+		// Close result as its stable terminal error. The independently exposed
+		// Close channels are authoritative at this LocalGroup boundary too:
+		// strip those exact causes even when the child already supplied a
+		// stable-terminal snapshot. Genuine operation causes remain unchanged.
+		knownClose := joinTableIteratorCloseErrors(
+			tableIteratorPendingCloseDiagnostic(it.inner),
+			pendingAttemptDiagnostic,
+			completedClose,
+		)
 		if stableOperationErr == nil {
 			// Transparent/deferred children can publish only cleanup channels
 			// through the stable-terminal hook. Subtract both pending attempts
 			// and independently completed Close history from this exact Next
 			// result before classifying the remainder as an operation failure.
-			knownClose := joinTableIteratorCloseErrors(
-				tableIteratorPendingCloseDiagnostic(it.inner),
-				pendingAttemptDiagnostic,
-				completedClose,
-			)
 			stableOperationErr = removeTableIteratorCloseCause(operationErr, knownClose)
+		} else {
+			stableOperationErr = removeTableIteratorCloseCause(stableOperationErr, knownClose)
 		}
 		// The child may already have published a joined Next result and then
 		// marked that aggregate as reported to its own Close channel. In that
@@ -2759,6 +2766,9 @@ func (it *localGroupStreamingIterator) Close() error {
 			// independent leaf Close failure may be present in both channels.
 			retryablePublishedHandoff := removeTableIteratorRetryAttemptCause(
 				priorPublishedHandoffErr, priorCompletedChildDiagnostic,
+			)
+			retryablePublishedHandoff = removeTableIteratorRetryAttemptCause(
+				retryablePublishedHandoff, completedPriorChildRetryDiagnostic,
 			)
 			it.closeErr = removeTableIteratorRetryAttemptCause(
 				it.closeErr, retryablePublishedHandoff,
