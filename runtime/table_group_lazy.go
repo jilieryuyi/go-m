@@ -2600,6 +2600,12 @@ func (it *localGroupStreamingIterator) Close() error {
 							earlier := removeTableIteratorCloseCause(priorPendingChildErr, tableIteratorDeferredCleanupError{})
 							earlier = removeTableIteratorCloseCauseFromCleanupOnly(earlier, errTableIteratorCleanupStateProbePanicked)
 							earlier = removeTableIteratorCloseCause(earlier, errTableIteratorCleanupStateProbePanicked)
+							// GroupLazy owns its durable retry history. Exclude its
+							// first concrete failure from the published handoff's
+							// retirement set so the parent does not erase it.
+							completedPriorChildRetryDiagnostic = appendTableIteratorCloseError(
+								completedPriorChildRetryDiagnostic, earlier,
+							)
 							it.closeErr = appendTableIteratorCloseError(it.closeErr, earlier)
 						}
 						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
@@ -2731,11 +2737,9 @@ func (it *localGroupStreamingIterator) Close() error {
 			// the earlier concrete failure deliberately retained for that
 			// case; exclude it from handoff retirement so reconciling the
 			// retryable publication cannot erase the durable first failure.
-			if !childOwnsRetryHistoryAtClose {
-				retryablePublishedHandoff = removeTableIteratorRetryAttemptCause(
-					retryablePublishedHandoff, completedPriorChildRetryDiagnostic,
-				)
-			}
+			retryablePublishedHandoff = removeTableIteratorRetryAttemptCause(
+				retryablePublishedHandoff, completedPriorChildRetryDiagnostic,
+			)
 			it.closeErr = removeTableIteratorRetryAttemptCause(
 				it.closeErr, retryablePublishedHandoff,
 			)
@@ -2769,11 +2773,9 @@ func (it *localGroupStreamingIterator) Close() error {
 			retryablePublishedHandoff := removeTableIteratorRetryAttemptCause(
 				priorPublishedHandoffErr, priorCompletedChildDiagnostic,
 			)
-			if !childOwnsRetryHistoryAtClose {
-				retryablePublishedHandoff = removeTableIteratorRetryAttemptCause(
-					retryablePublishedHandoff, completedPriorChildRetryDiagnostic,
-				)
-			}
+			retryablePublishedHandoff = removeTableIteratorRetryAttemptCause(
+				retryablePublishedHandoff, completedPriorChildRetryDiagnostic,
+			)
 			it.closeErr = removeTableIteratorRetryAttemptCause(
 				it.closeErr, retryablePublishedHandoff,
 			)

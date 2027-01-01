@@ -2724,11 +2724,14 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				it.completedCloseOnlyReportedToClose = true
 			}
 			if it.terminalErr == nil {
-				if localGroupHistoryMustReplay && tableIteratorStableTerminalError(it.inner) != nil {
-					it.terminalErr = tableIteratorStableTerminalError(it.inner)
-				} else if it.terminalErrReportedToClose && tableIteratorStableTerminalError(it.inner) != nil {
-					it.terminalErr = tableIteratorStableTerminalError(it.inner)
-				} else {
+				stableTerminal := tableIteratorStableTerminalError(it.inner)
+				if stableTerminal != nil && (localGroupHistoryMustReplay || it.terminalErrReportedToClose) {
+					it.terminalErr = stableTerminal
+				} else if !localGroupHistoryMustReplay {
+					// A completed LocalGroup Close diagnostic is replayable by
+					// Next and Close, but it is not a source/read failure. The
+					// validator's closedResultErr caches the Next result; keep
+					// terminalErr reserved for the independent operation cause.
 					it.terminalErr = err
 				}
 			}
