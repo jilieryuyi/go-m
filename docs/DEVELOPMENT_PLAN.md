@@ -23939,3 +23939,12 @@ Current priority: resolve the retained-child traversal defect in the Join → Di
   ```
 - If the focused gates pass, run Runtime/full tests. Investigate P10-2327 independently: latest trace shows source Next=1 and Close=2 after the explicit retry, but the public validator still retains the old pending cleanup marker while the semantic LocalGroup reports no remaining cleanup owner. Trace who owns/clears the nested validator's pendingChildErr and published handoff; do not infer that a detached leaf implies all wrapper state is reconciled.
 - No local test/format/build/vet/race/coverage/fuzz/benchmark has been run by the assistant; the new commits remain unverified. No API, concurrency, or resource-budget policy change intended.
+
+
+## Follow-up — 2027-01-01 (next work after latest Tester run)
+
+- Protect the five Expand EOF Cleanup tests and the five LocalGroup/fused wrapper retry/handoff tests; both focused gates passed on Tester code `c1d25f45a045775dcdaeda6f951e89fc3225022e`.
+- Fix and validate the remaining independent failures separately: (1) LocalGroup Source.Close vs terminal-read classification; (2) completed FillUp source-Close result replayed by explicit Join.Close; (3) GroupLazy child-owned earlier retry history lost at a composed parent handoff.
+- The new log is blob `081e66b78ee781c458b841788623c5c08236991c` and upload commit `f92b8ebe399ecd18976f76e9b6ffdcd6a6ebb512`. Tester pulled only through `c1d25f45a045775dcdaeda6f951e89fc3225022e`; it did not test any later source changes. Build passed; both full Runtime/repository test commands timed out; `go vet ./...` exited 1 without retained diagnostics.
+- Re-run focused tests first after each narrowly scoped fix. Do not conflate the now-passing P10-2327 cleanup retry with the remaining Group/FillUp diagnostic classification failures. Do not relax assertions or suppress independent errors.
+- No race/coverage/fuzz/benchmark evidence is available; no assistant-local checkout or Go validation was performed.
