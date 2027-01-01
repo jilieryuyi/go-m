@@ -1,3 +1,27 @@
+## Follow-up — 2027-01-01 (compile blocker found in Tester log)
+
+- Latest Tester upload: root `debug.log`, blob `4a5af204616a06a721fff1e58e6ce2d99beb3ad7`, 3,704 bytes / 84 lines; upload commit `ce9ca138e923518bd4b42ff12ca9b00e7c0d3f5b`. Recursive Git Tree: 5,313 entries, `truncated=false`; only root log is `debug.log`.
+- Tester pulled from `4d1dd3708` to `642722be9`, so it included both previous production fixes (`4090d8b`, `fed41c6`). The log records `git checkout .` and `git pull`, but no final `git status`; worktree cleanliness cannot be inferred.
+- All build/test validation was blocked by one compile error: `runtime/table_group_lazy.go:1515:18: no new variables on left side of :=`. `go vet ./...`, `go build ./...`, `go test ./...`, the two Group/FillUp tests, the LocalGroup retry gate, the fused Distinct budget gate, and full Runtime tests all failed before Runtime tests could compile/run. `gofmt` exited 0 but does not prove compilation.
+- Root cause: the preceding Group classification change introduced an early `completedClose := ...` snapshot, while the pre-existing later refresh in the same defer still used `completedClose := ...`. The second declaration had no new variable on its left side. Changed only that later operator to assignment (`completedClose = ...`), retaining the intended refresh immediately before deriving the completed history.
+- Remote production fix via GitHub Contents API: `f49cbaaf8c1224d5254e6ec91cd289fb668bb69c` — `fix(runtime): reuse completed Close snapshot variable`. This is a remote source edit, not a local commit. It has not yet been compiled or tested; do not claim the blocker is resolved until a Tester run builds current main.
+- The two previous production fixes (`4090d8b` Group error classification and `fed41c6` FillUp Close replay) remain unverified because the run never compiled the Runtime package.
+- No assistant-local checkout or local `gofmt`, Go build, test, vet, race, coverage, fuzz, or benchmark was performed. Tester log has no race/coverage/benchmark results.
+- Next after pulling latest main:
+  ```bash
+  gofmt -w runtime/table_group_lazy.go runtime/table_join_stream.go
+  ```
+  ```bash
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+  ```
+  ```bash
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestConsumeLocalGroupNextCloseHandoffRetiresPublicationButPreservesDescendant|TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHandoff)$' -count=1 -v -timeout=180s
+  ```
+  ```bash
+  go test ./runtime -run '^TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets$' -count=1 -v -timeout=120s
+  ```
+  If these focused tests compile and pass, run `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`. Upload the complete new root `debug.log`; distinguish build failures from test failures.
+
 ## Follow-up — 2027-01-01 (latest Tester log, Group Close classification, FillUp replay)
 
 - Latest root Tester log: commit `4d1dd3708c47aa1a788e94e28b23bcd43514c9cf` (`debug test`), blob `93754248726672bd65b943fc221cd25ddfd82ac3`, 326 lines / 56,830 characters. Recursive Git Tree: 5,313 entries, `truncated=false`; root has one log, `debug.log`.
