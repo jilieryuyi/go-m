@@ -23806,3 +23806,11 @@ Current priority: resolve the retained-child traversal defect in the Join → Di
   go test ./runtime -run '^(TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce|TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure)$' -count=1 -v -timeout=120s
   go test ./runtime -run '^TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets$' -count=1 -v -timeout=120s
   ```
+
+
+## 2027-01-01 — P10-2327 parent-published handoff reconciliation
+
+- Latest Tester log `debug.log` (Blob `bd30e2d4ed70c686a124648977640dd19e528006`, 663 lines) pulled through `434653acb9baec4b650e811f6ff461b7712fc5fb`. Both new LocalGroup handoff helper regressions pass, but P10-2327 still fails after Source.Close reaches 2 and the LocalGroup child detaches; the public Close returns the old `pipeline cleanup remains pending` diagnostic. `go vet ./...` and `go build ./...` pass in that tester run; full and focused runtime tests fail.
+- Root cause isolated in `localGroupStreamingIterator.Close`: on successful detachment it retired the child's pending attempt only when the child did not own retry history. The LocalGroup had also cached the parent-published `pendingCloseHandoffErr` in its durable `closeErr` channel. For a validating child, the child-owned retry path had already cleared its live pending channel, so the parent's cached handoff survived and was re-published by `semanticLocalGroupAtTerminal` during outer validator aggregation.
+- Production change committed remotely as `919e35f5f3404c7cb413050e22f96ab34f96718f` (`fix(runtime): retire resolved LocalGroup close handoff`). On successful child detachment, compute the retryable portion of the previously published handoff by subtracting the pre-retry completed-child snapshot, remove only that retryable portion from both LocalGroup durable caches, and preserve/restore the independently completed child diagnostic. This is deliberately narrower than deleting the full handoff and retains durable leaf Close history.
+- This source change has not yet been run through Go tests or gofmt by the assistant. The existing P10-2327 regression is the primary gate; also run LocalGroup EOF retry, FillUp/Group classification, and handoff preservation tests. Do not mark verified until a Tester log includes this commit.
