@@ -7683,3 +7683,10 @@ After the trace identifies the skipped owner boundary, run the five Expand tests
 - P10-2325/P10-2326 source Close count remains 1 after second public Close. FillUp replay and Group error classification remain separate. Hashable Distinct does not reach the expected second predicate/hash reservation boundary; fallback passes. No budget fixture change made.
 - No assistant-local Go commands or test execution. Latest Actions run for the production commit was pending at the time of inspection. Next step is user-run focused Group/FillUp and fused hash/fallback gates, then diagnose any remaining P10-2325/2326 ownership boundary independently.
 - Recommended focused commands are recorded in `docs/DEVELOPMENT_PLAN.md` under the 2027-01-01 follow-up.
+
+
+## Additional production follow-up — 2027-01-01 (EOF handoff boundary)
+
+- P10-2325/P10-2326 root cause identified by comparing fused Next and public validator Close ownership rules: fused Next left LocalGroup's handoff armed when a nested validator existed, while the outer Close path treated that nested validator as transparent under LocalGroup. This published two boundaries for one Next-owned source Close attempt.
+- Production commit `f768d703c9732db5165763b669ecee879a169e3e` updates both fusion orders to consume the LocalGroup marker whenever a semantic LocalGroup exists, while retaining the fused owner's separate caller-visible handoff. GitHub diff readback confirms both edits. Not yet tested.
+- Alongside the P10-2327 stale LocalGroup parent-handoff retirement in `26728dd250d9a6a8df4c2ea55b7dafa715604492`, both focused Group/LocalGroup production fixes are committed but unverified. Run the focused Group/FillUp gate and fused hash/fallback gate from the development plan on latest main; do not infer full-suite status from focused results.
