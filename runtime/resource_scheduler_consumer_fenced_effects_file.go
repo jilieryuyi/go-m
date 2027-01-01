@@ -205,24 +205,97 @@ var (
 )
 
 
-type resourceRecoveryTaskConsumerFenceFileLock struct { path string }
+type resourceRecoveryTaskConsumerFenceProcessLock struct {
+	gate chan struct{}
+	refs int
+}
+
+var resourceRecoveryTaskConsumerFenceProcessLockRegistry = struct {
+	sync.Mutex
+	locks map[string]*resourceRecoveryTaskConsumerFenceProcessLock
+}{locks: make(map[string]*resourceRecoveryTaskConsumerFenceProcessLock)}
+
+type resourceRecoveryTaskConsumerFenceFileLock struct {
+	path        string
+	processLock *resourceRecoveryTaskConsumerFenceProcessLock
+}
+
+func retainResourceRecoveryTaskConsumerFenceProcessLock(path string) *resourceRecoveryTaskConsumerFenceProcessLock {
+	resourceRecoveryTaskConsumerFenceProcessLockRegistry.Lock()
+	defer resourceRecoveryTaskConsumerFenceProcessLockRegistry.Unlock()
+
+	lock := resourceRecoveryTaskConsumerFenceProcessLockRegistry.locks[path]
+	if lock == nil {
+		lock = &resourceRecoveryTaskConsumerFenceProcessLock{gate: make(chan struct{}, 1)}
+		resourceRecoveryTaskConsumerFenceProcessLockRegistry.locks[path] = lock
+	}
+	lock.refs++
+	return lock
+}
+
+func releaseResourceRecoveryTaskConsumerFenceProcessLock(path string, lock *resourceRecoveryTaskConsumerFenceProcessLock) {
+	if lock == nil {
+		return
+	}
+	<-lock.gate
+	resourceRecoveryTaskConsumerFenceProcessLockRegistry.Lock()
+	lock.refs--
+	if lock.refs == 0 {
+		delete(resourceRecoveryTaskConsumerFenceProcessLockRegistry.locks, path)
+	}
+	resourceRecoveryTaskConsumerFenceProcessLockRegistry.Unlock()
+}
 
 func acquireResourceRecoveryTaskConsumerFenceFileLock(ctx context.Context, path string) (*resourceRecoveryTaskConsumerFenceFileLock, error) {
-	if ctx == nil { return nil, fmt.Errorf("nil fence lock context") }
-	lockPath := path
+	if ctx == nil {
+		return nil, fmt.Errorf("nil fence lock context")
+	}
+	lockPath, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("resolve fence file lock path: %w", err)
+	}
+	processLock := retainResourceRecoveryTaskConsumerFenceProcessLock(lockPath)
+	select {
+	case processLock.gate <- struct{}{}:
+	case <-ctx.Done():
+		resourceRecoveryTaskConsumerFenceProcessLockRegistry.Lock()
+		processLock.refs--
+		if processLock.refs == 0 {
+			delete(resourceRecoveryTaskConsumerFenceProcessLockRegistry.locks, lockPath)
+		}
+		resourceRecoveryTaskConsumerFenceProcessLockRegistry.Unlock()
+		return nil, ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		releaseResourceRecoveryTaskConsumerFenceProcessLock(lockPath, processLock)
+		return nil, err
+	}
+
 	for {
 		err := os.Mkdir(lockPath, 0700)
-		if err == nil { return &resourceRecoveryTaskConsumerFenceFileLock{path:lockPath}, nil }
-		if !errors.Is(err, os.ErrExist) && !isLockDirectoryContention(err) { return nil, fmt.Errorf("claim fence file lock: %w", err) }
+		if err == nil {
+			return &resourceRecoveryTaskConsumerFenceFileLock{path: lockPath, processLock: processLock}, nil
+		}
+		if !errors.Is(err, os.ErrExist) && !isLockDirectoryContention(err) {
+			releaseResourceRecoveryTaskConsumerFenceProcessLock(lockPath, processLock)
+			return nil, fmt.Errorf("claim fence file lock: %w", err)
+		}
 		select {
-		case <-ctx.Done(): return nil, ctx.Err()
+		case <-ctx.Done():
+			releaseResourceRecoveryTaskConsumerFenceProcessLock(lockPath, processLock)
+			return nil, ctx.Err()
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
 }
 
 func (l *resourceRecoveryTaskConsumerFenceFileLock) release() {
-	if l != nil { _ = os.Remove(l.path) }
+	if l == nil {
+		return
+	}
+	_ = os.Remove(l.path)
+	releaseResourceRecoveryTaskConsumerFenceProcessLock(l.path, l.processLock)
+	l.processLock = nil
 }
 
 func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) refreshFromDisk() error {
