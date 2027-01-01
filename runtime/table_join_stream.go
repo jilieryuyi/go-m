@@ -2217,11 +2217,11 @@ func (it *streamJoinIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *streamJoinIterator) Close() error {
-	// A prior Next/Close may have cached a completed probe-Close diagnostic.
-	// Explicit Close is a fresh cleanup boundary: rebuild its result from the
-	// current ownership channels so a completed, already-published diagnostic
-	// is not replayed after the child has detached. Permanent Next failures
-	// remain immutable in terminalResultErr and are replayed independently.
+	// Preserve the result published by the preceding Next/Close boundary
+	// for exact diagnostic reconciliation, then rebuild this explicit Close
+	// result from current ownership channels. Permanent Next failures remain
+	// immutable in terminalResultErr and are replayed independently.
+	publishedCloseResult := it.closedResultErr
 	it.closedResultErr = nil
 	// The right-tail cursor is a committed-output checkpoint, not disposable
 	// build state. Preserve it across every Close attempt, including cleanup
@@ -2416,7 +2416,7 @@ func (it *streamJoinIterator) Close() error {
 		// cleanup event twice. Subtract only that fully published snapshot.
 		publishedCleanupResult := it.terminalResultErr
 		if publishedCleanupResult == nil {
-			publishedCleanupResult = it.closedResultErr
+			publishedCleanupResult = publishedCloseResult
 		}
 		if it.terminalErr == nil && it.closeErr != nil &&
 			sameTableIteratorCloseCauses(publishedCleanupResult, it.closeErr) {
@@ -2446,7 +2446,7 @@ func (it *streamJoinIterator) Close() error {
 	// reported. Retire only an exact match; preserve any independent Join or
 	// child cleanup history that was not part of the published result.
 	if it.completedFillUpCloseReported && it.closeErr != nil &&
-		sameTableIteratorCloseCauses(it.closedResultErr, it.closeErr) {
+		sameTableIteratorCloseCauses(publishedCloseResult, it.closeErr) {
 		it.closeErr = nil
 	}
 	aggregate := aggregateTableIteratorClosedResult(closeTerminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr)

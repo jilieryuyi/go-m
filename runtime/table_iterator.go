@@ -2494,6 +2494,15 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			tableIteratorPendingCloseDiagnostic(group.inner),
 			tableIteratorPendingCloseAttemptDiagnostic(group.inner),
 		)
+		// A nested validator can expose the semantic LocalGroup's completed
+		// source-Close diagnostic through its stable-terminal accessor. Strip
+		// that independently-owned cleanup cause before publishing terminalErr;
+		// a pure Close result must leave the operation channel empty.
+		if stableOperationAtFinish != nil {
+			stableOperationAtFinish = removeTableIteratorCloseCause(
+				stableOperationAtFinish, groupCleanupErr,
+			)
+		}
 		if stableOperationAtFinish == nil {
 			stableOperationAtFinish = removeTableIteratorCloseCause(
 				group.terminalErr, groupCleanupErr,
@@ -2528,6 +2537,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	}
 	if cleanupOnly && completedCloseAtFinish != nil &&
 		stableOperationAtFinish == nil &&
+		semanticLocalGroupAtFinish == nil &&
 		removeTableIteratorCloseCause(err, completedCloseAtFinish) == nil &&
 		!hasLocalGroupNextCloseHandoff(it.inner) {
 		// Join can wrap a completed FillUp source-Close result as a
@@ -2679,6 +2689,10 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				sameTableIteratorCloseCauses(join.closedResultErr, join.closeErr) &&
 				!cleanupPendingAtFinish && cleanupStateErrAtFinish == nil {
 				streamJoinFillUpCloseAlreadyPublished = true
+				// The Join owns the completed probe-Close history. Publish the
+				// consumed state on that owner too, so its subsequent explicit
+				// Close can retire the exact diagnostic already returned by Next.
+				join.completedFillUpCloseReported = true
 			}
 		}
 		completedCloseAlreadyPublished := completedChildClose != nil &&

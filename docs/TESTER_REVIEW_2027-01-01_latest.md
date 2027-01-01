@@ -173,3 +173,25 @@ go test ./runtime -run '^TestTaskResultPaginationAcrossStores/file$' -count=1 -v
 go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=180s
 go vet ./...
 ```
+
+
+## Follow-up — 2027-01-01 (Tester log at e1ded19)
+
+- Latest root log: `debug.log`, blob `34eabe22282398bafbacfd0883dd085ae48d990a`, 21,523 bytes. Recursive Tree: 5,314 entries, `truncated=false`; this is the only root `debug*.log`. Tester pulled `48bbb8f1..0f49d008`; tested source HEAD is `0f49d008`. Latest log commit `e1ded196` changes only `debug.log`. No final `git status` was captured; do not infer worktree cleanliness.
+- `go vet ./...` exited 1 with no retained diagnostic text. `go test ./... -timeout=300s` timed out at 301.068s in `TestWALRetentionIntentV1DurablePhaseProgression`; the Windows stack blocks in `os.Rename` / `internal/syscall/windows.MoveFileEx` at `saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1` line 253 while publishing the next intent phase. This is distinct from the previous `Lstat` hang. The isolated `TestWALRetentionIntentV1RetriesPublishedPhaseAfterDirectorySyncFailure` passes in 1.17s, so that earlier isolated case is not currently reproduced.
+- Focused Group/F​​illUp propagation: both selected tests still fail. FillUp's completed Close diagnostic is still replayed by explicit Join.Close; Group's pure source Close failure is still classified as a terminal read error. P10-2327 retry still fails: leaf Close call 2 occurs, the nested LocalGroup detaches and reports no remaining cleanup ownership, but its `closeErr` and the root result retain the stale `pipeline cleanup remains pending` marker. These remain separate issues.
+- `TestTaskResultPaginationAcrossStores/file` passes (8.38s); Expand EOF cleanup gate passes 5/5; isolated `RetriesPublishedPhaseAfterDirectorySyncFailure` passes. These results are fresh on source `0f49d008`.
+- Follow-up root-cause correction: the prior LocalGroup fix changed a later Close-only classification branch, but missed the earlier `cleanupOnly` branch that can assign a completed child Close result directly to `terminalErr`. The stable-operation channel can also mirror the semantic LocalGroup's Close diagnostic; now strip the exact semantic group's known cleanup causes before retaining a terminal operation error. For FillUp/Join, outer validator inference now marks the Join's own completed-FillUp publication flag; explicit Join.Close snapshots the previously published result before rebuilding its cache, allowing exact duplicate suppression while still recalculating current cleanup state.
+- P10-2327 stale handoff reconciliation and the Windows `MoveFileEx` hang remain unmodified pending more precise isolation. No assistant-local checkout, gofmt, build, test, vet, race, coverage, fuzz, or benchmark was run. All test results above are Tester-provided; new source changes are remote and await Tester validation.
+
+### Next focused validation
+
+```powershell
+go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=180s
+go test ./runtime -run '^TestWALRetentionIntentV1DurablePhaseProgression$' -count=1 -v -timeout=120s
+go test ./runtime -run '^TestWALRetentionIntentV1RetriesPublishedPhaseAfterDirectorySyncFailure$' -count=1 -v -timeout=120s
+go test ./runtime -run '^TestTaskResultPaginationAcrossStores/file$' -count=1 -v -timeout=120s
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=180s
+go vet ./...
+```
