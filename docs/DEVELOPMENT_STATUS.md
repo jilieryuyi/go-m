@@ -8044,3 +8044,18 @@ go vet ./...
 - Four filesystem/concurrency regressions PASS: WAL retention executor across restarts (2.67s), Outbox exclusive claims across independent file stores (10.03s), process-local fence lock cancellation (0.06s), and concurrent transactional sink apply (0.63s).
 - This log contains no `go test ./...` or full `go test ./runtime` result. Do not infer full-suite health from the focused passes. No assistant-local checkout or Go commands were run; all validation above is Tester-provided. No race, coverage, fuzz, or benchmark result is present.
 - Next: run `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`, preserving complete logs. If the repository concurrency test stalls again, capture repeated isolated runs and the exact syscall/stack before changing lock scope or file protocol.
+
+
+## Follow-up — 2027-01-02 (full Runtime retest and Windows lifecycle cleanup timeout)
+
+- Latest Tester upload: root `debug.log`, blob `5af13874cda13bccf0dd86bfc2ac3576e22a7de0`, 87,816 bytes; upload commit `78c209ac61ed58f09c1492f27cf3816d607fc876`. Recursive Git Tree: 5,314 entries, not truncated. Tester pulled docs-only commit `395648655`; no final `git status`, so worktree cleanliness is unknown.
+- `go vet ./...` PASS. `go test ./runtime -count=1 -timeout=300s` FAIL: 30 top-level Runtime tests, 283.192s. `go test ./... -timeout=300s` FAIL: timed out at 5m during Windows `t.TempDir` cleanup for `TestFileJoinOrderAccuracyLifecycleLockSerializesAcrossProcesses`; stack ends in `os.RemoveAll` -> `Deleteat` -> `CloseHandle`. This does not prove an application lock deadlock; no lock-protocol change is justified yet.
+- Remaining failures span List/Record/Table budgets and conversions, NestedJoin lineage, embedded-document/type handling, MatchingRows and projection allocation, Combine/Distinct budget ownership and plan shape, FillUp/Group Close diagnostics, LocalGroup/fused retry handoff, Join repeated context handoff, and hashable fused Distinct retry. P10-2327 now demonstrably retries the leaf Close (call count 2) and clears LocalGroup ownership, while the public wrapper still reports stale pending cleanup; investigate wrapper handoff reconciliation.
+- FillUp/Join still replays a completed leaf Close diagnostic after Next reported it. The Join stores completed child/close history, so inspect the exact error cause-set and cache boundary rather than broadening error suppression.
+- No production source change this round: current evidence supports further focused diagnosis, not a speculative change to filesystem locks or iterator ownership. No assistant-local checkout, build, tests, vet, race, coverage, fuzz, or benchmark was run; the test outcomes are Tester-provided. The previous isolated filesystem PASS results are not reclassified, but were not repeated in this log.
+- Next focused commands:
+  ```powershell
+  go test ./runtime -run '^TestFileJoinOrderAccuracyLifecycleLockSerializesAcrossProcesses$' -count=1 -v -timeout=180s
+  go test ./runtime -run '^(TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce|TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure)$' -count=1 -v -timeout=180s
+  go test ./runtime -run '^(TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs|TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets)$' -count=1 -v -timeout=180s
+  ```
