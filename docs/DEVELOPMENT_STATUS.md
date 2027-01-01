@@ -7881,3 +7881,23 @@ go vet ./...
 ```
 
 - Whole-project estimate unchanged at 43–53% (central 48%, low confidence); no milestone progress is claimed.
+
+## Follow-up — 2027-01-01 (latest root debug.log at 93d8940)
+
+- Current remote main at review: `93d894000e5a8f5dfc54582ad8b82c1cc32ddcc4` (`debug test`); its only changed path is root `debug.log`. Recursive Git Tree contains 5,314 entries and reports `truncated=false`. Exactly one root-level `debug*.log` exists: `debug.log`, blob `84e51eb8700af5b12687e693b608f9f44188fd75`, 6,030 bytes. The preceding source commit is `eaa322716aa212b28935e97ef531511fb9659367`; the Tester log says it pulled `38b6b7b9e..eaa322716`, including documentation and Group cleanup changes.
+- Latest Tester log: `go vet ./...` exited 1; no diagnostic text was retained, so cause is unknown. `go test ./... -timeout=300s` timed out at 300.881s in Runtime while `TestRecoverFileWALRotationV1RejectsNonRegularCommittedActivePath/directory` was running. Captured stack blocks in Windows `syscall.ReadFile` / `io.ReadAll` from `LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1` (intent loader), reached through fixture intent rewrite/commit. This identifies the observed blocking location only; it does not establish why the read blocked or prove a production defect. The log contains no `go build ./...` result, no focused Expand or Group gate, no race/coverage/benchmark result, and no final `git status`.
+- `git checkout .` reported zero updated tracked paths and `git pull` succeeded. Because the log omits final status, do not infer the Tester worktree was clean or that no untracked files existed. The Tester run used source HEAD `eaa3227`; current `93d8940` adds only the uploaded log.
+- Expand remains a priority, but this log does not rerun the five required Expand EOF-cleanup tests. The earlier documented 5/5 result is historical and is not a fresh result for this run. The Group cleanup fixes in `7ee55f4` likewise were not exercised by this log's focused gates; the latest full-suite timeout does not prove those targeted fixes pass or fail.
+- No assistant-local checkout or Go command was executed. No production source was changed in this review. All validation results above are Tester-provided. Root cause of the Windows WAL intent read timeout and the `go vet` exit remain unresolved; keep them separate from iterator cleanup defects.
+
+### Next focused validation after pulling current main
+
+```powershell
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=180s
+go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+go test ./runtime -run '^TestGroupClose(RetainsEarlierDiagnosticWhenRetryCompletesWithError|CachesChildRetryDiagnosticAcrossReservationRecovery)$' -count=1 -v -timeout=120s
+go test ./runtime -run '^TestRecoverFileWALRotationV1RejectsNonRegularCommittedActivePath/directory$' -count=1 -v -timeout=120s
+go vet ./...
+```
+
+- If the isolated WAL subtest still blocks, inspect the complete stack and the exact intent-file path/metadata before changing file-open or read behavior. Do not weaken the regular-file identity checks or change retry semantics based only on the current stack. Only after focused gates finish should Runtime/full-suite tests be retried.
