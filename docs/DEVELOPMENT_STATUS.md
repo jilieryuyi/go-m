@@ -7575,3 +7575,16 @@ After the trace identifies the skipped owner boundary, run the five Expand tests
 - Next focused gate:
   `go test ./runtime -run '^(TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies|TestFusedDistinctClosePreservesIndependentOperationAndChildCauses|TestFusedDistinctFailurePreservesRetryableChildCleanupError|TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner|TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner)$' -count=1 -v -timeout=180s`
 - If focused tests pass, run the six P10-2325/2326/2327 and FillUp/Group cleanup tests separately, then the six LocalGroup/Join reservation retry tests and five Expand EOF cleanup tests. Preserve the still-failing broad Runtime clusters; do not claim the full suite passes.
+
+
+## 2027-01-01 — tester found missing field in second fused iterator; corrected
+
+- Latest tester artifact: root `debug.log`, blob `b11e0ba148fdd05f4b9f5c9067be6b08d78e0675` (58 lines). The tester successfully pulled source commit `c3a4f138af3944efafe5ee497a34f2e9e1195802`.
+- This log supersedes the previous unverified status: `go vet ./...`, `go test ./... -timeout=300s`, and the focused fused Distinct regression gate all failed at compile time. `go build ./...` also failed at compile time. All failures identify the same concrete compile error: `filterThenProjectDistinctTableIterator` used `terminalCloseSuppressed` in Close but the field had only been added to `filterProjectDistinctTableIterator`. No tests actually executed in this run.
+- Root cause was an incomplete edit to the second struct, not a test assertion or runtime behavior regression. Added the missing state field to `filterThenProjectDistinctTableIterator` in commit `bdb4d19020e53d58378fa11ceaddcf43fc963e4f`.
+- Current remote main includes the correction. This is a source-level compile fix only; gofmt, vet, build, focused tests, and full tests remain unverified until a fresh tester run includes commit `bdb4d19020e53d58378fa11ceaddcf43fc963e4f`.
+- Immediate next gate:
+  `go vet ./...`
+  `go build ./...`
+  `go test ./runtime -run '^(TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies|TestFusedDistinctClosePreservesIndependentOperationAndChildCauses|TestFusedDistinctFailurePreservesRetryableChildCleanupError|TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner|TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner)$' -count=1 -v -timeout=180s`
+- Only after the focused gate passes should the broader Runtime suite be attempted. Keep the prior 35 failing top-level tests from the older log separate from this compile-failure log; they are not the results of the current source revision.
