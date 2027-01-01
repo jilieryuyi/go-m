@@ -1038,7 +1038,12 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 				// unmatched right-side rows for FullOuter and RightAnti. The
 				// child is about to be detached, so copy its completed diagnostic
 				// into Join's durable Close history before losing that owner.
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
+				// The completed FillUp source-Close diagnostic is already
+				// crossing this Next boundary. Keep unrelated Join Close history,
+				// but do not cache this same completed event for explicit Close.
+				if !it.completedFillUpCloseReported {
+					it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
+				}
 				it.left = nil
 				it.leftCloseComplete = true
 				it.pendingChildErr = nil
