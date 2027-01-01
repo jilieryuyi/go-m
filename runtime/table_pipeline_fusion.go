@@ -829,6 +829,8 @@ type filterThenProjectDistinctTableIterator struct {
 	closed                       bool
 	closeErr                     error
 	terminalErr                  error
+	// terminalCloseSuppressed records that Close already published an independent cleanup error.
+	terminalCloseSuppressed      bool
 	pendingChildErr              error
 	skipChildCloseOnce           bool
 	closeCallFromNext            bool
