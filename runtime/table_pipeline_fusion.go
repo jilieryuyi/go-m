@@ -181,6 +181,9 @@ type filterProjectDistinctTableIterator struct {
 	closed                       bool
 	closeErr                     error
 	terminalErr                  error
+	// terminalCloseSuppressed remembers that Close already published an independent
+	// cleanup diagnostic; a later successful cleanup retry must not replay terminalErr.
+	terminalCloseSuppressed      bool
 	pendingChildErr              error
 	skipChildCloseOnce           bool
 	closeCallFromNext            bool
@@ -791,9 +794,14 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	// available through closed Next. Explicit Close reports only outstanding
 	// cleanup diagnostics, so a successful retry returns nil.
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
-	if aggregate == nil {
-		// Match ordinary Distinct: once cleanup has settled, preserve the
-		// terminal operation error when no independent cleanup error remains.
+	if aggregate != nil {
+		it.terminalCloseSuppressed = true
+	}
+	if aggregate == nil && !it.terminalCloseSuppressed {
+		// Preserve a terminal comparer failure when Close itself had no
+		// independent cleanup diagnostic. Once a prior Close published a
+		// cleanup failure, however, a successful retry reports cleanup only;
+		// terminalErr remains available through closed Next.
 		aggregate = it.terminalErr
 	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
@@ -1445,9 +1453,14 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	// available through closed Next. Explicit Close reports only outstanding
 	// cleanup diagnostics, so a successful retry returns nil.
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
-	if aggregate == nil {
-		// Match ordinary Distinct: once cleanup has settled, preserve the
-		// terminal operation error when no independent cleanup error remains.
+	if aggregate != nil {
+		it.terminalCloseSuppressed = true
+	}
+	if aggregate == nil && !it.terminalCloseSuppressed {
+		// Preserve a terminal comparer failure when Close itself had no
+		// independent cleanup diagnostic. Once a prior Close published a
+		// cleanup failure, however, a successful retry reports cleanup only;
+		// terminalErr remains available through closed Next.
 		aggregate = it.terminalErr
 	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
