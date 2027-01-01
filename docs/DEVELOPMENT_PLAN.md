@@ -23899,3 +23899,12 @@ Current priority: resolve the retained-child traversal defect in the Join → Di
   ```bash
   go test ./runtime -run '^TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets$' -count=1 -v -timeout=120s
   ```
+
+
+## Follow-up — 2027-01-01 (semantic Group Close classification and retry history)
+
+- Latest Tester log `debug.log` (blob `7a54734fc54c2f184297c3670c9da171727b85b0`, 384 lines) confirms `go vet ./...` and `go build ./...` PASS, full `go test ./... -timeout=300s` FAIL with 30 distinct Runtime top-level failures. The focused LocalGroup EOF/Next-failure retry gate passes all five tests. Group terminal-vs-Close classification and both Group completed-history retry tests remain failing; FillUp completed-Close replay also remains failing.
+- Production commit `1a5b8e0c4e1b56253d4ff54824823a4a1c526e34` updates `validatingTableIterator.finish` so exact child Next error classification subtracts the semantic LocalGroup's independently published completed/pending Close channels before assigning a stable operation error. This addresses the observed false promotion of a completed source Close diagnostic into `terminalErr`; genuine operation errors remain recoverable from the LocalGroup stable terminal channel.
+- Production commit `782816ab24b721be61a1ae324159ec9747513df1` updates LocalGroup retry reconciliation so the previously published handoff retirement excludes the independently preserved `completedPriorChildRetryDiagnostic`. This prevents a completing retry's second diagnostic from being retained while the same reconciliation removes the earlier concrete failure that must remain durable when both attempts report independent errors.
+- Both production changes were made through GitHub Contents API on `main`; they are remote file commits, not local-worktree commits. They have not yet been run through Go tests, gofmt, build, or vet. The current assistant toolchain is Go 1.23.2; project `go.mod` requires Go 1.26.
+- Preserve the already-passing five-test LocalGroup retry gate. Next verify the two new changes with the focused Group/FillUp classification and Group retry-history commands recorded in `docs/DEVELOPMENT_STATUS.md`, then separately trace FillUp → StreamJoin completed-Close publication. Do not combine the remaining FillUp replay, Group diagnostic history, and Join context-handoff issues into one patch.
