@@ -1044,7 +1044,7 @@ func TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets(t *testing.T) {
 				// Include that transient 384-byte peak while leaving room for exactly one
 				// retained Distinct key, not the second key's growth reservation.
 				const predicateInvocationPeakBytes int64 = 384
-				budget := int64(tableHashIndexBaseBytes) + 101 + predicateInvocationPeakBytes
+				budget := int64(tableHashIndexBaseBytes) + 1 + predicateInvocationPeakBytes
 				if keyKind == "fallback" {
 					budget = int64(tableHashIndexBaseBytes) + distinctFallbackEntryBytes + predicateInvocationPeakBytes
 				}
