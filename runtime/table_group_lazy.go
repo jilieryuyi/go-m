@@ -2719,6 +2719,14 @@ func (it *localGroupStreamingIterator) Close() error {
 			retryablePublishedHandoff := removeTableIteratorRetryAttemptCause(
 				priorPublishedHandoffErr, priorCompletedChildDiagnostic,
 			)
+			// For a direct child, a completing Close may return a second
+			// independent diagnostic. completedPriorChildRetryDiagnostic is
+			// the earlier concrete failure deliberately retained for that
+			// case; exclude it from handoff retirement so reconciling the
+			// retryable publication cannot erase the durable first failure.
+			retryablePublishedHandoff = removeTableIteratorRetryAttemptCause(
+				retryablePublishedHandoff, completedPriorChildRetryDiagnostic,
+			)
 			it.closeErr = removeTableIteratorRetryAttemptCause(
 				it.closeErr, retryablePublishedHandoff,
 			)
