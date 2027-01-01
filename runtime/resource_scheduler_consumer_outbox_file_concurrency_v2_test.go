@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -108,4 +109,21 @@ func TestOutboxClaimsAreExclusiveAcrossIndependentFileStoreInstances(t *testing.
 	if delivering != total {
 		t.Fatalf("persisted delivering records = %d, want %d", delivering, total)
 	}
+}
+
+
+func TestFenceFileLockWaitHonorsContextWithinProcess(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "coordination.json.lock")
+	held := retainResourceRecoveryTaskConsumerFenceProcessLock(path)
+	held.gate <- struct{}{}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+
+	_, err := acquireResourceRecoveryTaskConsumerFenceFileLock(ctx, path)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("acquire while local lock is held = %v, want context deadline exceeded", err)
+	}
+
+	releaseResourceRecoveryTaskConsumerFenceProcessLock(path, held)
 }
