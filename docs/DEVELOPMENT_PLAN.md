@@ -23924,3 +23924,18 @@ Current priority: resolve the retained-child traversal defect in the Join → Di
   ```
 - If all focused gates pass, run `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`. Keep optimizer timeout and unrelated budget/type/lineage/Join-context failures as separate follow-up tracks.
 - No assistant-local Go test, gofmt, build, vet, race, coverage, fuzz, or benchmark was run. Require Tester evidence before marking these changes validated.
+
+
+## Next validation — 2027-01-01 (after 700-line Tester log)
+
+- Latest Tester pulled through `3a9a433`; latest log blob `38c2e3d373520ee6cb0de9ca053b990d4994ba7c`. Build and `go vet ./...` pass. Expand EOF gate 5/5 passes. Group/FillUp gate 0/2; Group retry-history: nested GroupLazy child fails while other subtests and reservation recovery pass; LocalGroup retry/handoff: P10-2327 Next-failure cleanup retry fails, other four pass. Full repository and Runtime suites each time out at about 300 seconds; 28 top-level failures observed before timeout.
+- Follow-up unverified fixes on latest main: `4fa41ec16fdebed67eaf5ac36a034ad827f00b1e` preserves GroupLazy-owned retry history through both LocalGroup handoff reconciliation passes; `496048d51f201ff8d673ad08b22aa0a4d4c09c00` recognizes FillUp's terminal+completed-Close state without relying on an outer close-attempt marker; `d4d109ea9f5dadba53c13c437ddc1c3f7066700f` includes the semantic LocalGroup inner child's completed/pending Close channels in the stable-operation split.
+- Focused Tester commands after pull:
+  ```powershell
+  go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=180s
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+  go test ./runtime -run '^TestGroupClose(RetainsEarlierDiagnosticWhenRetryCompletesWithError|CachesChildRetryDiagnosticAcrossReservationRecovery)$' -count=1 -v -timeout=120s
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestConsumeLocalGroupNextCloseHandoffRetiresPublicationButPreservesDescendant|TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHandoff)$' -count=1 -v -timeout=180s
+  ```
+- If the focused gates pass, run Runtime/full tests. Investigate P10-2327 independently: latest trace shows source Next=1 and Close=2 after the explicit retry, but the public validator still retains the old pending cleanup marker while the semantic LocalGroup reports no remaining cleanup owner. Trace who owns/clears the nested validator's pendingChildErr and published handoff; do not infer that a detached leaf implies all wrapper state is reconciled.
+- No local test/format/build/vet/race/coverage/fuzz/benchmark has been run by the assistant; the new commits remain unverified. No API, concurrency, or resource-budget policy change intended.
