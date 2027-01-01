@@ -87,3 +87,24 @@ No assistant-local checkout or Go command was run. This review is based on the T
    go test ./runtime -run '^TestGroupClose(RetainsEarlierDiagnosticWhenRetryCompletesWithError|CachesChildRetryDiagnosticAcrossReservationRecovery)$' -count=1 -v -timeout=120s
    ```
 5. No assistant-local checkout or Go commands were run. All build/test/vet statements above are from the uploaded Tester log; no local verification is claimed.
+
+## 2027-01-01 — latest Tester log and Group cleanup repair (validation pending)
+
+- Latest root `debug.log`: blob `e7606e7bdb3b0af44adea491f43645f65a5d5d70`, 21,582 bytes / 293 lines. Complete recursive Git Tree: 5,314 entries, `truncated=false`; only root `debug.log`. `go.mod` is Go 1.26.
+- Tester pulled `41d599a24..886521d09`, which changed only documentation. The uploaded log commit `38b6b7b9` also changed only `debug.log`; therefore all Tester results below are for the unchanged production source state at `886521d`.
+- Tester: `go vet ./...` PASS; `go build ./...` exit 1 without retained diagnostics; `go test ./... -timeout=300s` timed out at 301.045s during TempDir `RemoveAll` in `TestFileTaskResultRunIndexConcurrentWritersRemainConsistent`; `go test ./runtime -timeout=60s` timed out at 61.435s during `os.MkdirTemp` in `TestWALManifestV1AtomicWriterJoinsPrimaryAndTempCloseFailures/chmod`. These are distinct observed Windows filesystem stacks; no shared root cause is established.
+- WAL isolation tests `TestWALRetentionRecoveryPreservesCandidatesWhenDirectoryBecomesSymlinkV1` and `TestWALManifestV1FileStoreCASAndRestart` both passed. Group/FillUp classification: 0/2; Group Close retry-history: 1/2, with nested GroupLazy child losing the first cleanup failure. No new Expand or LocalGroup handoff run; no race, coverage, fuzz, benchmark, or final Tester worktree status.
+- Repair commit `7ee55f4c6df63b6dccf4a93f2d77a80763fe43b0` (`fix(runtime): preserve Group cleanup diagnostic history`) changes `runtime/table_iterator.go` and `runtime/table_group_lazy.go`. It keeps a completed LocalGroup Close-only diagnostic out of validator `terminalErr` when no stable read/operation cause exists; `closedResultErr` remains the Next replay snapshot and Close history remains independently observable. It also retains GroupLazy's first concrete child cleanup failure outside the LocalGroup published-handoff retirement set, so a completing retry that reports a second error does not erase the first.
+- These are remote GitHub Git Data API changes; no assistant-local checkout, gofmt, build, test, vet, race, coverage, fuzz, or benchmark was run. Both production fixes are UNVERIFIED pending a Tester log that includes commit `7ee55f4`. Public API, resource ownership, concurrency, and allocation policy are unchanged.
+- Still open: FillUp/Join explicit Close duplicate publication; independent List/Record/Table budget and conversion failures; NestedJoin lineage; typed lazy validation/EmbeddedDocument; MatchingRows and lazy projection admission; Combine/Distinct context and plan behavior; Windows filesystem timeout investigations. Do not merge these clusters into one root cause.
+- Next focused commands after pulling current main:
+
+```powershell
+go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+go test ./runtime -run '^TestGroupClose(RetainsEarlierDiagnosticWhenRetryCompletesWithError|CachesChildRetryDiagnosticAcrossReservationRecovery)$' -count=1 -v -timeout=120s
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestConsumeLocalGroupNextCloseHandoffRetiresPublicationButPreservesDescendant|TestClearTableIteratorCloseAttemptedFromNextRetiresLocalGroupDescendantHandoff)$' -count=1 -v -timeout=180s
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=180s
+go vet ./...
+```
+
+- Whole-project estimate unchanged at 43–53% (central 48%, low confidence); no milestone progress is claimed.
