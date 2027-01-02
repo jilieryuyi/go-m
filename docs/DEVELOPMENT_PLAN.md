@@ -1,3 +1,20 @@
+## Plan checkpoint — 2027-01-02 (LocalGroup retry repopulates closeErr)
+
+- Tester uploaded root debug.log blob 8e70a2937f01be4e937929e08d4bf663a1db7673 (68,487 characters / 428 lines) in commit 78308ad58683cf69396ac8427ba182d04f6ea964. Tester pulled through 22776f365; tree has 5,314 entries, not truncated.
+- Actual module commands: go vet ./... and go build ./... PASS. go test ./... -timeout=300s FAILS with 30 top-level Runtime failures (179.268s). The initial unqualified root-level Go commands failed because the repo root has no Go files; disregard them as validation.
+- Focused Group retry: both EOF Close retry tests PASS; P10-2327 Source.Next-failure retry FAILS. Group terminal-Close classification and FillUp/Join completed-Close replay focused tests both FAIL.
+- P10-2327 new evidence: nested validator's post-retry close/pending/completed channels are nil and its source handle is detached, while LocalGroup's closeErr is nil before retry but gains the stale cleanup diagnostic during retry. Focus source inspection on the Next unwind's operationCloseErr classification and the LocalGroup composed-child successful retry branch; log concrete wrapper types and cause identity before changing production behavior.
+- Test-only trace commit f4dd0238c49f11c002eb0dc1aa1642df451b24b1 retains the first source Close error identity and logs pre-/post-retry channel concrete types and cause matching. It is after the Tester run and unverified.
+- FillUp trace: Join has no left iterator and marks left Close complete before explicit Close, but closeErr and closedResultErr still hold “FillUp source close failed”; explicit Close replays it. Group terminal-Close classification still puts “pipeline source close failed” in the terminal read channel. Treat both as independent.
+- Immediate Tester gates after pulling latest main:
+  ```bash
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF)$' -count=1 -v -timeout=180s
+  ```
+  ```bash
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+  ```
+  No production fix until the new error-identity trace establishes exactly which diagnostic cause is being republished. Keep EOF retry regressions green.
+
 ## Plan checkpoint — 2027-01-02 (nested validator post-retry trace)
 
 - Latest Tester log is root `debug.log` blob `f720d888ecbeb428069749dba22c5fbf718b94b5` (67,150 characters / 408 lines), uploaded by commit `233d3416b6f76f4560da78f2684ee0992c283385`. Tester ran against `d23e7571f` after pulling from `31621a68d`; tree has 5,314 entries and is not truncated.
