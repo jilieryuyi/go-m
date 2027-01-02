@@ -117,6 +117,13 @@ func tableIteratorLocalGroupFromDeferredPipeline(iterator TableRowIterator) (*lo
 			}
 			iterator = child.inner
 		case *validatingTableIterator:
+			// During a terminal Next unwind, the semantic LocalGroup may still
+			// be attached only through the validator's pre-Next snapshot. The
+			// terminal snapshot is populated later by finish; fused parents
+			// classifying the current Next error must consult both boundaries.
+			if child.semanticLocalGroupAtNext != nil {
+				return child.semanticLocalGroupAtNext, true
+			}
 			if child.semanticLocalGroupAtTerminal != nil {
 				return child.semanticLocalGroupAtTerminal, true
 			}
