@@ -626,6 +626,7 @@ type p2327NextFailureCleanupSource struct {
 	nextCalls              int
 	closeCalls             int
 	closeFailuresRemaining int
+	firstCloseErr          error
 	closeStacks            []string
 	closeSnapshot          func()
 }
@@ -643,7 +644,10 @@ func (it *p2327NextFailureCleanupSource) Close() error {
 	}
 	if it.closeFailuresRemaining > 0 {
 		it.closeFailuresRemaining--
-		return errors.New("P10-2327 pipeline cleanup remains pending")
+		if it.firstCloseErr == nil {
+			it.firstCloseErr = errors.New("P10-2327 pipeline cleanup remains pending")
+		}
+		return it.firstCloseErr
 	}
 	return nil
 }
@@ -867,6 +871,31 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		}
 	}
 	t.Logf("before retry Close: source Next=%d Close=%d iterator=%T", source.nextCalls, source.closeCalls, iterator)
+	var groupBeforeRetry *localGroupStreamingIterator
+	var groupPendingBeforeRetry, childPendingBeforeRetry, childAttemptBeforeRetry, childCompletedBeforeRetry error
+	if outer, ok := iterator.(*validatingTableIterator); ok {
+		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
+			groupBeforeRetry, _ = localGroupFromDeferredPipelineIterator(fused.inner)
+			if groupBeforeRetry != nil {
+				groupPendingBeforeRetry = groupBeforeRetry.pendingChildErr
+				childPendingBeforeRetry = tableIteratorPendingCloseDiagnostic(groupBeforeRetry.inner)
+				childAttemptBeforeRetry = tableIteratorPendingCloseAttemptDiagnostic(groupBeforeRetry.inner)
+				childCompletedBeforeRetry = tableIteratorCompletedCloseDiagnostic(groupBeforeRetry.inner)
+				t.Logf("P10-2327 retry snapshot types: sourceClose=%T %#v groupClose=%T %#v groupPending=%T %#v childPending=%T %#v childAttempt=%T %#v childCompleted=%T %#v",
+					source.firstCloseErr, source.firstCloseErr,
+					groupBeforeRetry.closeErr, groupBeforeRetry.closeErr,
+					groupPendingBeforeRetry, groupPendingBeforeRetry,
+					childPendingBeforeRetry, childPendingBeforeRetry,
+					childAttemptBeforeRetry, childAttemptBeforeRetry,
+					childCompletedBeforeRetry, childCompletedBeforeRetry)
+				t.Logf("P10-2327 retry snapshot identity: sourceInGroupPending=%t sourceInChildPending=%t sourceInChildAttempt=%t sourceInChildCompleted=%t",
+					errors.Is(groupPendingBeforeRetry, source.firstCloseErr),
+					errors.Is(childPendingBeforeRetry, source.firstCloseErr),
+					errors.Is(childAttemptBeforeRetry, source.firstCloseErr),
+					errors.Is(childCompletedBeforeRetry, source.firstCloseErr))
+			}
+		}
+	}
 	if outer, ok := iterator.(*validatingTableIterator); ok {
 		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
 			if group, ok := localGroupFromDeferredPipelineIterator(fused.inner); ok {
@@ -881,6 +910,14 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	}
 	retryErr := iterator.Close()
 	t.Logf("after retry Close: source Next=%d Close=%d err=%v iterator=%T", source.nextCalls, source.closeCalls, retryErr, iterator)
+	if groupBeforeRetry != nil {
+		t.Logf("P10-2327 retry result types: groupClose=%T %#v groupPending=%T %#v groupCompleted=%T %#v sourceInGroupClose=%t sourceInGroupPending=%t",
+			groupBeforeRetry.closeErr, groupBeforeRetry.closeErr,
+			groupBeforeRetry.pendingChildErr, groupBeforeRetry.pendingChildErr,
+			groupBeforeRetry.completedChildCloseErr, groupBeforeRetry.completedChildCloseErr,
+			errors.Is(groupBeforeRetry.closeErr, source.firstCloseErr),
+			errors.Is(groupBeforeRetry.pendingChildErr, source.firstCloseErr))
+	}
 	if nested := nestedValidatorAtSource; nested != nil {
 		t.Logf("P10-2327 retry detached nested validator: closed=%t terminal=%v terminalReported=%t close=%v pending=%v completed=%v completedHandoff=%v closedResult=%v fromClose=%t skip=%t attemptedFromNext=%t inner=%T pendingAttempt=%v completedDiagnostic=%v",
 			nested.closed, nested.terminalErr, nested.terminalErrReportedToClose,
