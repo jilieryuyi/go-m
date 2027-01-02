@@ -535,42 +535,51 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	}
 }
 func (it *filterProjectDistinctTableIterator) fail(err error) error {
-	// A child Next can return its stable operation failure joined with a
-	// cleanup failure produced while unwinding that same call. Keep only the
-	// stable operation cause in terminalErr; otherwise Close's terminal-cause
-	// filtering can erase the independent cleanup diagnostic as well.
+	// Keep the semantic LocalGroup's completed source-Close diagnostics in
+	// the cleanup channel even when an intervening deferred/fused adapter has
+	// hidden the one-shot Close-attempt marker. A pure completed Close result
+	// is not a source-read failure and must not be persisted in terminalErr.
+	var semanticGroupCloseErr error
+	if group, ok := tableIteratorLocalGroupFromDeferredPipeline(it.inner); ok {
+		semanticGroupCloseErr = joinTableIteratorCloseErrors(
+			group.closeErr,
+			group.completedChildCloseErr,
+			group.completedEqualityCloseErr,
+			tableIteratorCompletedCloseDiagnostic(group.inner),
+			tableIteratorPendingCloseDiagnostic(group.inner),
+			tableIteratorPendingCloseAttemptDiagnostic(group.inner),
+		)
+	}
 	stableChildErr := tableIteratorStableTerminalError(it.inner)
+	stableChildErr = removeTableIteratorCloseCause(stableChildErr, semanticGroupCloseErr)
+	if stableChildErr == nil {
+		stableChildErr = removeTableIteratorCloseCause(err, semanticGroupCloseErr)
+	}
 	it.terminalErr = stableChildErr
-	// At EOF, LocalGroup can return its source Close failure directly from
-	// Next after the source has already attempted Close. That error is a
-	// cleanup diagnostic even when the source proves cleanup complete: it
-	// must remain visible from explicit Close, not be reclassified as a
-	// terminal read error and stripped by Close's terminal-cause filter.
+	if semanticGroupCloseErr != nil {
+		it.closeErr = appendTableIteratorCloseError(it.closeErr, semanticGroupCloseErr)
+	}
 	closeAttempted := hasTableIteratorCloseAttempted(it.inner)
 	pendingChildCleanup := false
 	if closeAttempted {
 		pendingChildCleanup, _ = tableIteratorCleanupPendingSafely(it.inner)
-		// A validator can retain a failed Close attempt before its generic
-		// cleanup-state probe reflects that ownership. The attempt diagnostic
-		// is authoritative: the fused owner must publish a one-shot handoff
-		// instead of invoking the same child Close again during this Next unwind.
 		pendingChildCleanup = pendingChildCleanup ||
 			tableIteratorPendingCloseDiagnostic(it.inner) != nil ||
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner) != nil
 	}
-	if it.terminalErr == nil && !closeAttempted {
+	if it.terminalErr == nil && !closeAttempted && semanticGroupCloseErr == nil {
 		it.terminalErr = err
 	}
 	if closeAttempted {
-		it.pendingChildErr = removeTableIteratorCloseCause(err, stableChildErr)
+		it.pendingChildErr = removeTableIteratorCloseCause(
+			removeTableIteratorCloseCause(err, stableChildErr), semanticGroupCloseErr,
+		)
 		if pendingChildCleanup {
 			it.skipChildCloseOnce = true
 			if it.pendingChildErr == nil {
 				it.pendingChildErr = tableIteratorDeferredCleanupError{}
 			}
 		}
-		// Run this owner's local cleanup, but leave the descendant's
-		// Next-owned Close handoff intact for the caller's explicit Close.
 		it.closeCallFromNext = true
 		return joinTableIteratorCloseErrors(err, it.Close())
 	}
@@ -1187,56 +1196,52 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	}
 }
 func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
-	// A child Next can return its stable operation failure joined with a
-	// cleanup failure produced while unwinding that same call. Keep only the
-	// stable operation cause in terminalErr; otherwise Close's terminal-cause
-	// filtering can erase the independent cleanup diagnostic as well.
+	// A semantic LocalGroup can complete its source Close during EOF and
+	// return that completed diagnostic through a deferred pipeline. The
+	// generic stable-terminal hook may see the same leaf error before the
+	// LocalGroup owner is detached; classify the semantic owner's explicit
+	// Close channels first so a pure Close failure never becomes terminalErr.
+	var semanticGroupCloseErr error
+	if group, ok := tableIteratorLocalGroupFromDeferredPipeline(it.inner); ok {
+		semanticGroupCloseErr = joinTableIteratorCloseErrors(
+			group.closeErr,
+			group.completedChildCloseErr,
+			group.completedEqualityCloseErr,
+			tableIteratorCompletedCloseDiagnostic(group.inner),
+			tableIteratorPendingCloseDiagnostic(group.inner),
+			tableIteratorPendingCloseAttemptDiagnostic(group.inner),
+		)
+	}
 	stableChildErr := tableIteratorStableTerminalError(it.inner)
+	stableChildErr = removeTableIteratorCloseCause(stableChildErr, semanticGroupCloseErr)
+	if stableChildErr == nil {
+		stableChildErr = removeTableIteratorCloseCause(err, semanticGroupCloseErr)
+	}
 	it.terminalErr = stableChildErr
-	// At EOF, LocalGroup can return its source Close failure directly from
-	// Next after the source has already attempted Close. That error is a
-	// cleanup diagnostic even when the source proves cleanup complete: it
-	// must remain visible from explicit Close, not be reclassified as a
-	// terminal read error and stripped by Close's terminal-cause filter.
+	if semanticGroupCloseErr != nil {
+		it.closeErr = appendTableIteratorCloseError(it.closeErr, semanticGroupCloseErr)
+	}
 	closeAttempted := hasTableIteratorCloseAttempted(it.inner)
 	pendingChildCleanup := false
 	if closeAttempted {
 		pendingChildCleanup, _ = tableIteratorCleanupPendingSafely(it.inner)
-		// A validator can retain a failed Close attempt before its generic
-		// cleanup-state probe reflects that ownership. The attempt diagnostic
-		// is authoritative: the fused owner must publish a one-shot handoff
-		// instead of invoking the same child Close again during this Next unwind.
 		pendingChildCleanup = pendingChildCleanup ||
 			tableIteratorPendingCloseDiagnostic(it.inner) != nil ||
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner) != nil
 	}
-	if it.terminalErr == nil && !closeAttempted {
+	if it.terminalErr == nil && !closeAttempted && semanticGroupCloseErr == nil {
 		it.terminalErr = err
 	}
 	if closeAttempted {
-		it.pendingChildErr = removeTableIteratorCloseCause(err, stableChildErr)
-		// A deferred pipeline can publish only the generic cleanup-pending
-		// sentinel from its Next boundary while LocalGroup retains the concrete
-		// source Close failure in completedChildCloseErr. Recover that
-		// independently-owned Close diagnostic here; otherwise the public
-		// Next result loses the actual cleanup cause even though the semantic
-		// LocalGroup handoff and its retry state remain reachable.
-		if group, ok := tableIteratorLocalGroupFromDeferredPipeline(it.inner); ok {
-			it.pendingChildErr = appendTableIteratorCloseError(
-				it.pendingChildErr, group.completedChildCloseErr,
-			)
-			it.pendingChildErr = appendTableIteratorCloseError(
-				it.pendingChildErr, group.completedEqualityCloseErr,
-			)
-		}
+		it.pendingChildErr = removeTableIteratorCloseCause(
+			removeTableIteratorCloseCause(err, stableChildErr), semanticGroupCloseErr,
+		)
 		if pendingChildCleanup {
 			it.skipChildCloseOnce = true
 			if it.pendingChildErr == nil {
 				it.pendingChildErr = tableIteratorDeferredCleanupError{}
 			}
 		}
-		// Run this owner's local cleanup, but leave the descendant's
-		// Next-owned Close handoff intact for the caller's explicit Close.
 		it.closeCallFromNext = true
 		return joinTableIteratorCloseErrors(err, it.Close())
 	}
