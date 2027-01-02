@@ -1,3 +1,19 @@
+## Plan checkpoint — 2027-01-02 (nested validator post-retry trace)
+
+- Latest Tester log is root `debug.log` blob `f720d888ecbeb428069749dba22c5fbf718b94b5` (67,150 characters / 408 lines), uploaded by commit `233d3416b6f76f4560da78f2684ee0992c283385`. Tester ran against `d23e7571f` after pulling from `31621a68d`; tree has 5,314 entries and is not truncated.
+- On that tested revision, vet/build pass; full `go test ./... -timeout=300s` fails with 30 top-level Runtime failures (190.100s). The focused Group retry gate fails only P10-2327; both EOF retry regressions pass. The Group terminal-Close and FillUp replay focused gate still fails both tests.
+- P10-2327: second leaf Source.Close is reached and succeeds, but the nested validator enters that second Close with the first concrete Close error still in `pendingChildErr`; after detachment the LocalGroup and public validator retain stale copies in `closeErr`. The remaining question is which nested validator channel is copied back into LocalGroup during the completing retry.
+- Test-only diagnostic commit `b94b00d5202e32cc55cba66c265a48854c90f1f4` adds a captured reference to the nested validator and logs its post-retry terminal/Close/pending/completed/closed-result state and diagnostic accessors. This commit is after the Tester log and is unverified. No production change is justified yet.
+- Keep the independent Group terminal-Close classification and FillUp/Join replay failures separate. Keep the wider budget/type/lineage/context-handoff failures as separate clusters.
+- Immediate Tester sequence after pulling latest `main`:
+  ```bash
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF)$' -count=1 -v -timeout=180s
+  ```
+  ```bash
+  go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+  ```
+  The first command is the key next diagnostic; inspect the nested validator state after its Close returns before modifying production reconciliation.
+
 ## Plan checkpoint — 2027-01-02 (Tester evidence and next diagnostic sequence)
 
 - Latest Tester upload: root `debug.log`, blob `e4c76d67293502c7f35fa4ca8b15d796c5dbb4a8`, 109,485 bytes / 632 lines; upload commit HEAD `31621a68d53d534a08d56f71727352a8173b95ae` (`debug test`), parent `570a3bf65debbe1053d3af1fb88cc0a06401a6c8`. Recursive Git Tree: 5,314 entries, `truncated=false`; the only root `debug*.log` is `debug.log`. The log records `git checkout .` (0 paths updated) and `git pull` (already up to date); it has no final `git status`, so worktree cleanliness is unknown.
