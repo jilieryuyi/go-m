@@ -691,6 +691,7 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	if !fusedOK {
 		t.Fatalf("outer child=%T, want fused Filter/Project/Distinct iterator", outer.inner)
 	}
+	var nestedValidatorAtSource *validatingTableIterator
 	source.closeSnapshot = func() {
 		// The deferred opener has no child at Iterate() time. Resolve the
 		// semantic LocalGroup only when the leaf source is actually closing,
@@ -701,6 +702,9 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 			return
 		}
 		nested := tableIteratorNestedValidatingChild(group.inner)
+		if nested != nil {
+			nestedValidatorAtSource = nested
+		}
 		pending, stateErr := tableIteratorCleanupPendingSafely(group.inner)
 		t.Logf("P10-2327 source Close entry %d owners: root closed=%t skip=%t attempted=%t inner=%T; fused closed=%t skip=%t attempted=%t closeFromNext=%t inner=%T; group closed=%t descendantPublished=%t closeFromNext=%t attempted=%t inner=%T childAttempted=%t childPending=%t childStateErr=%v; nestedValidator=%t",
 			source.closeCalls,
@@ -877,6 +881,16 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	}
 	retryErr := iterator.Close()
 	t.Logf("after retry Close: source Next=%d Close=%d err=%v iterator=%T", source.nextCalls, source.closeCalls, retryErr, iterator)
+	if nested := nestedValidatorAtSource; nested != nil {
+		t.Logf("P10-2327 retry detached nested validator: closed=%t terminal=%v terminalReported=%t close=%v pending=%v completed=%v completedHandoff=%v closedResult=%v fromClose=%t skip=%t attemptedFromNext=%t inner=%T pendingAttempt=%v completedDiagnostic=%v",
+			nested.closed, nested.terminalErr, nested.terminalErrReportedToClose,
+			nested.closeErr, nested.pendingChildErr, nested.completedCloseHandoffErr,
+			nested.completedCloseHandoffErr, nested.closedResultErr,
+			nested.closedResultFromClose, nested.skipChildCloseOnce,
+			nested.closeAttemptedFromNext, nested.inner,
+			tableIteratorPendingCloseAttemptDiagnostic(nested),
+			tableIteratorCompletedCloseDiagnostic(nested))
+	}
 	if outer, ok := iterator.(*validatingTableIterator); ok {
 		t.Logf("P10-2327 retry root: closed=%t terminal=%v close=%v pending=%v skip=%t attemptedFromNext=%t fusedPublished=%t child=%T",
 			outer.closed, outer.terminalErr, outer.closeErr, outer.pendingChildErr,
