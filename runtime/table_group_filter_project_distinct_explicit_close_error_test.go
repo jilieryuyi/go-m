@@ -884,7 +884,7 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	if nested := nestedValidatorAtSource; nested != nil {
 		t.Logf("P10-2327 retry detached nested validator: closed=%t terminal=%v terminalReported=%t close=%v pending=%v completed=%v completedHandoff=%v closedResult=%v fromClose=%t skip=%t attemptedFromNext=%t inner=%T pendingAttempt=%v completedDiagnostic=%v",
 			nested.closed, nested.terminalErr, nested.terminalErrReportedToClose,
-			nested.closeErr, nested.pendingChildErr, nested.completedCloseHandoffErr,
+			nested.closeErr, nested.pendingChildErr, tableIteratorCompletedCloseDiagnostic(nested),
 			nested.completedCloseHandoffErr, nested.closedResultErr,
 			nested.closedResultFromClose, nested.skipChildCloseOnce,
 			nested.closeAttemptedFromNext, nested.inner,
